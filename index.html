@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cerebro - Pseudonimisatie Tool</title>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f7fa;
+            color: #1a1a2e;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 720px;
+            margin: 0 auto;
+            padding: 2rem 1.5rem;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+
+        header h1 {
+            font-size: 1.6rem;
+            font-weight: 700;
+            color: #16213e;
+        }
+
+        header p {
+            color: #64748b;
+            margin-top: 0.4rem;
+            font-size: 0.95rem;
+        }
+
+        .card {
+            background: #fff;
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 1.25rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        }
+
+        .card h2 {
+            font-size: 1.05rem;
+            margin-bottom: 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .step-number {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: #16213e;
+            color: #fff;
+            font-size: 0.85rem;
+            font-weight: 600;
+            flex-shrink: 0;
+        }
+
+        /* Drop zone */
+        .drop-zone {
+            border: 2px dashed #cbd5e1;
+            border-radius: 8px;
+            padding: 2rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: #f8fafc;
+        }
+
+        .drop-zone:hover, .drop-zone.dragover {
+            border-color: #3b82f6;
+            background: #eff6ff;
+        }
+
+        .drop-zone input { display: none; }
+
+        .drop-zone p {
+            color: #64748b;
+            font-size: 0.9rem;
+        }
+
+        .drop-zone .browse {
+            color: #3b82f6;
+            text-decoration: underline;
+            cursor: pointer;
+        }
+
+        /* File list */
+        .file-list {
+            margin-top: 0.75rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+
+        .file-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.5rem 0.75rem;
+            background: #f1f5f9;
+            border-radius: 6px;
+            font-size: 0.85rem;
+        }
+
+        .file-item .name { font-weight: 500; }
+
+        .file-item .tag {
+            font-size: 0.75rem;
+            padding: 0.15rem 0.5rem;
+            border-radius: 99px;
+            font-weight: 600;
+        }
+
+        .tag-global { background: #dbeafe; color: #1e40af; }
+        .tag-query { background: #e0e7ff; color: #4338ca; }
+
+        .file-item .remove {
+            background: none;
+            border: none;
+            color: #94a3b8;
+            cursor: pointer;
+            font-size: 1.1rem;
+            padding: 0 0.25rem;
+        }
+
+        .file-item .remove:hover { color: #ef4444; }
+
+        /* Password */
+        .password-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .password-group label {
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: #475569;
+        }
+
+        .password-group input {
+            padding: 0.6rem 0.75rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 0.95rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .password-group input:focus {
+            border-color: #3b82f6;
+        }
+
+        .password-match {
+            font-size: 0.8rem;
+            min-height: 1.2em;
+        }
+
+        .match-ok { color: #16a34a; }
+        .match-err { color: #dc2626; }
+
+        .warning-box {
+            background: #fefce8;
+            border: 1px solid #fde047;
+            border-radius: 6px;
+            padding: 0.75rem;
+            font-size: 0.83rem;
+            color: #854d0e;
+            margin-top: 0.75rem;
+            line-height: 1.5;
+        }
+
+        /* Button */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.4rem;
+            padding: 0.7rem 1.5rem;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            width: 100%;
+        }
+
+        .btn-primary {
+            background: #16213e;
+            color: #fff;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: #1e3a5f;
+        }
+
+        .btn-primary:disabled {
+            background: #94a3b8;
+            cursor: not-allowed;
+        }
+
+        .btn-download {
+            background: #16a34a;
+            color: #fff;
+        }
+
+        .btn-download:hover {
+            background: #15803d;
+        }
+
+        /* Progress */
+        .progress-area {
+            display: none;
+        }
+
+        .progress-area.active {
+            display: block;
+        }
+
+        .log {
+            background: #1e293b;
+            color: #e2e8f0;
+            border-radius: 8px;
+            padding: 1rem;
+            font-family: 'Cascadia Code', 'Fira Code', monospace;
+            font-size: 0.8rem;
+            line-height: 1.6;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .log .success { color: #4ade80; }
+        .log .error { color: #f87171; }
+        .log .warn { color: #fbbf24; }
+        .log .info { color: #93c5fd; }
+
+        /* Results */
+        .results-area {
+            display: none;
+        }
+
+        .results-area.active {
+            display: block;
+        }
+
+        .download-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .download-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.6rem 0.75rem;
+            border-radius: 6px;
+            font-size: 0.85rem;
+        }
+
+        .download-item.send {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+        }
+
+        .download-item.keep {
+            background: #fefce8;
+            border: 1px solid #fde047;
+        }
+
+        .download-item .label {
+            font-weight: 500;
+        }
+
+        .download-item .sublabel {
+            font-size: 0.75rem;
+            color: #64748b;
+        }
+
+        .btn-sm {
+            padding: 0.35rem 0.75rem;
+            font-size: 0.8rem;
+            border-radius: 6px;
+            border: none;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .btn-green { background: #16a34a; color: #fff; }
+        .btn-green:hover { background: #15803d; }
+        .btn-amber { background: #d97706; color: #fff; }
+        .btn-amber:hover { background: #b45309; }
+
+        .divider {
+            border: none;
+            border-top: 1px solid #e2e8f0;
+            margin: 0.75rem 0;
+        }
+
+        .section-label {
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 0.5rem;
+        }
+
+        .btn-download-all {
+            margin-top: 0.5rem;
+        }
+
+        /* Privacy banner */
+        .privacy-banner {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            border-radius: 8px;
+            padding: 0.75rem 1rem;
+            font-size: 0.83rem;
+            color: #166534;
+            text-align: center;
+            margin-bottom: 1.25rem;
+        }
+
+        /* Decrypt section */
+        .decrypt-toggle {
+            text-align: center;
+            margin-top: 0.5rem;
+        }
+
+        .decrypt-toggle button {
+            background: none;
+            border: none;
+            color: #64748b;
+            font-size: 0.85rem;
+            cursor: pointer;
+            text-decoration: underline;
+        }
+
+        .decrypt-toggle button:hover {
+            color: #1e293b;
+        }
+
+        .decrypt-section {
+            display: none;
+        }
+
+        .decrypt-section.active {
+            display: block;
+        }
+
+        footer {
+            text-align: center;
+            color: #94a3b8;
+            font-size: 0.78rem;
+            margin-top: 2rem;
+            padding-bottom: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Cerebro Pseudonimisatie</h1>
+            <p>Diabetes audit data veilig pseudonimiseren</p>
+        </header>
+
+        <div class="privacy-banner">
+            Alle verwerking gebeurt lokaal in uw browser. Er worden geen gegevens naar een server verzonden.
+        </div>
+
+        <!-- Step 1: Upload -->
+        <div class="card">
+            <h2><span class="step-number">1</span> Excel bestanden uploaden</h2>
+            <div class="drop-zone" id="dropZone">
+                <p>Sleep uw Excel bestanden hierheen<br>of <span class="browse">klik om te bladeren</span></p>
+                <input type="file" id="fileInput" multiple accept=".xlsx,.xls,.xlsm,.xlsb">
+            </div>
+            <div class="file-list" id="fileList"></div>
+        </div>
+
+        <!-- Step 2: Password -->
+        <div class="card">
+            <h2><span class="step-number">2</span> Wachtwoord instellen</h2>
+            <div class="password-group">
+                <label for="password">Wachtwoord (min. 8 tekens)</label>
+                <input type="password" id="password" placeholder="Sterk wachtwoord">
+                <label for="passwordConfirm">Bevestig wachtwoord</label>
+                <input type="password" id="passwordConfirm" placeholder="Herhaal wachtwoord">
+                <div class="password-match" id="passwordMatch"></div>
+            </div>
+            <div class="warning-box">
+                <strong>Bewaar uw wachtwoord veilig!</strong><br>
+                Het mapping bestand wordt versleuteld met dit wachtwoord. Zonder dit wachtwoord kunnen de originele gegevens <strong>nooit</strong> meer worden hersteld.
+            </div>
+        </div>
+
+        <!-- Step 3: Process -->
+        <div class="card">
+            <h2><span class="step-number">3</span> Pseudonimiseren</h2>
+            <button class="btn btn-primary" id="processBtn" disabled>Bestanden verwerken</button>
+
+            <div class="progress-area" id="progressArea">
+                <div class="log" id="logOutput"></div>
+            </div>
+        </div>
+
+        <!-- Step 4: Results -->
+        <div class="results-area" id="resultsArea">
+            <div class="card">
+                <h2><span class="step-number">4</span> Resultaten downloaden</h2>
+
+                <div class="section-label">Versturen naar Cerebro</div>
+                <div class="download-group" id="sendFiles"></div>
+
+                <hr class="divider">
+
+                <div class="section-label">Zelf bewaren (niet versturen!)</div>
+                <div class="download-group" id="keepFiles"></div>
+
+                <hr class="divider">
+
+                <button class="btn btn-download btn-download-all" id="downloadAllSend">Alle pseudonieme bestanden downloaden (.zip)</button>
+            </div>
+        </div>
+
+        <!-- Decrypt toggle -->
+        <div class="decrypt-toggle">
+            <button id="decryptToggle">Mapping bestand ontsleutelen</button>
+        </div>
+
+        <div class="decrypt-section" id="decryptSection">
+            <div class="card">
+                <h2>Mapping ontsleutelen</h2>
+                <div class="password-group" style="margin-bottom:0.75rem">
+                    <label for="decryptFile">Versleuteld mapping bestand (.bin)</label>
+                    <input type="file" id="decryptFile" accept=".bin" style="display:block; font-size:0.9rem;">
+                    <label for="decryptPassword">Wachtwoord</label>
+                    <input type="password" id="decryptPassword" placeholder="Wachtwoord">
+                </div>
+                <button class="btn btn-primary" id="decryptBtn">Ontsleutelen</button>
+                <div id="decryptResult" style="margin-top:0.75rem"></div>
+            </div>
+        </div>
+
+        <footer>
+            Cerebro Diabetes Audit &mdash; Alle gegevens blijven lokaal in uw browser.
+        </footer>
+    </div>
+
+    <script>
+    // =========================================================================
+    // Configuration - must match the Python tool
+    // =========================================================================
+    const GLOBAL_FILE_NAME = "global";
+    const GLOBAL_COLUMNS = {
+        id: "INSZ",
+        naam: "Familienaam",
+        voornaam: "Voornamen",
+        geboortedatum: "Geboortedatum",
+        email: "E-mail",
+        gmd_houder: "GMD",
+    };
+    const QUERY_COLUMNS = {
+        id: "INSZ",
+        domeincode: "Domein",
+    };
+
+    // =========================================================================
+    // State
+    // =========================================================================
+    let uploadedFiles = []; // { file: File, name: string, type: 'global'|'query' }
+    let outputFiles = [];   // { name: string, blob: Blob, category: 'send'|'keep' }
+
+    // =========================================================================
+    // DOM refs
+    // =========================================================================
+    const dropZone = document.getElementById("dropZone");
+    const fileInput = document.getElementById("fileInput");
+    const fileList = document.getElementById("fileList");
+    const password = document.getElementById("password");
+    const passwordConfirm = document.getElementById("passwordConfirm");
+    const passwordMatch = document.getElementById("passwordMatch");
+    const processBtn = document.getElementById("processBtn");
+    const progressArea = document.getElementById("progressArea");
+    const logOutput = document.getElementById("logOutput");
+    const resultsArea = document.getElementById("resultsArea");
+    const sendFiles = document.getElementById("sendFiles");
+    const keepFiles = document.getElementById("keepFiles");
+
+    // =========================================================================
+    // File upload handling
+    // =========================================================================
+    dropZone.addEventListener("click", () => fileInput.click());
+    dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+    dropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropZone.classList.remove("dragover");
+        addFiles(e.dataTransfer.files);
+    });
+    fileInput.addEventListener("change", () => { addFiles(fileInput.files); fileInput.value = ""; });
+
+    function addFiles(files) {
+        for (const file of files) {
+            const ext = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
+            if (![".xlsx", ".xls", ".xlsm", ".xlsb"].includes(ext)) continue;
+            if (uploadedFiles.some(f => f.name === file.name)) continue;
+
+            const stem = file.name.substring(0, file.name.lastIndexOf('.')).toLowerCase();
+            const type = stem === GLOBAL_FILE_NAME ? "global" : "query";
+            uploadedFiles.push({ file, name: file.name, type });
+        }
+        renderFileList();
+        validateForm();
+    }
+
+    function removeFile(index) {
+        uploadedFiles.splice(index, 1);
+        renderFileList();
+        validateForm();
+    }
+
+    function renderFileList() {
+        fileList.innerHTML = uploadedFiles.map((f, i) => `
+            <div class="file-item">
+                <span class="name">${f.name}</span>
+                <span>
+                    <span class="tag ${f.type === 'global' ? 'tag-global' : 'tag-query'}">${f.type}</span>
+                    <button class="remove" onclick="removeFile(${i})">&times;</button>
+                </span>
+            </div>
+        `).join("");
+    }
+
+    // =========================================================================
+    // Password validation
+    // =========================================================================
+    function checkPasswords() {
+        const p = password.value;
+        const pc = passwordConfirm.value;
+
+        if (!p && !pc) {
+            passwordMatch.textContent = "";
+            return false;
+        }
+        if (p.length < 8) {
+            passwordMatch.textContent = "Wachtwoord moet minimaal 8 tekens bevatten.";
+            passwordMatch.className = "password-match match-err";
+            return false;
+        }
+        if (p !== pc) {
+            passwordMatch.textContent = "Wachtwoorden komen niet overeen.";
+            passwordMatch.className = "password-match match-err";
+            return false;
+        }
+        passwordMatch.textContent = "Wachtwoorden komen overeen.";
+        passwordMatch.className = "password-match match-ok";
+        return true;
+    }
+
+    password.addEventListener("input", () => { checkPasswords(); validateForm(); });
+    passwordConfirm.addEventListener("input", () => { checkPasswords(); validateForm(); });
+
+    // =========================================================================
+    // Form validation
+    // =========================================================================
+    function validateForm() {
+        const hasGlobal = uploadedFiles.some(f => f.type === "global");
+        const hasQuery = uploadedFiles.some(f => f.type === "query");
+        const pwOk = checkPasswords();
+        processBtn.disabled = !(hasGlobal && hasQuery && pwOk);
+    }
+
+    // =========================================================================
+    // Logging
+    // =========================================================================
+    function log(msg, cls = "") {
+        const line = document.createElement("div");
+        if (cls) line.className = cls;
+        line.textContent = msg;
+        logOutput.appendChild(line);
+        logOutput.scrollTop = logOutput.scrollHeight;
+    }
+
+    // =========================================================================
+    // Crypto helpers (Web Crypto API)
+    // Compatible with the Python tool's format:
+    //   salt (16 bytes) + nonce (12 bytes) + ciphertext (AES-256-GCM)
+    // =========================================================================
+    async function deriveKey(passwordStr, salt) {
+        const enc = new TextEncoder();
+        const keyMaterial = await crypto.subtle.importKey(
+            "raw", enc.encode(passwordStr), "PBKDF2", false, ["deriveKey"]
+        );
+        return crypto.subtle.deriveKey(
+            { name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" },
+            keyMaterial,
+            { name: "AES-GCM", length: 256 },
+            false,
+            ["encrypt", "decrypt"]
+        );
+    }
+
+    async function encryptData(data, passwordStr) {
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const nonce = crypto.getRandomValues(new Uint8Array(12));
+        const key = await deriveKey(passwordStr, salt);
+        const ciphertext = await crypto.subtle.encrypt(
+            { name: "AES-GCM", iv: nonce }, key, data
+        );
+        // Combine: salt + nonce + ciphertext
+        const result = new Uint8Array(16 + 12 + ciphertext.byteLength);
+        result.set(salt, 0);
+        result.set(nonce, 16);
+        result.set(new Uint8Array(ciphertext), 28);
+        return result;
+    }
+
+    async function decryptData(encrypted, passwordStr) {
+        const salt = encrypted.slice(0, 16);
+        const nonce = encrypted.slice(16, 28);
+        const ciphertext = encrypted.slice(28);
+        const key = await deriveKey(passwordStr, salt);
+        return crypto.subtle.decrypt(
+            { name: "AES-GCM", iv: nonce }, key, ciphertext
+        );
+    }
+
+    // =========================================================================
+    // Pseudonym generation
+    // =========================================================================
+    function generatePseudonym() {
+        const bytes = crypto.getRandomValues(new Uint8Array(6));
+        const hex = Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+        return `PSE-${hex}`;
+    }
+
+    // =========================================================================
+    // Excel helpers
+    // =========================================================================
+    function readExcel(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const wb = XLSX.read(e.target.result, { type: "array", cellDates: true });
+                    const sheet = wb.Sheets[wb.SheetNames[0]];
+                    const data = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+                    // Trim column names
+                    if (data.length > 0) {
+                        const trimmed = data.map(row => {
+                            const newRow = {};
+                            for (const [key, val] of Object.entries(row)) {
+                                newRow[key.trim()] = val;
+                            }
+                            return newRow;
+                        });
+                        resolve(trimmed);
+                    } else {
+                        resolve(data);
+                    }
+                } catch (err) {
+                    reject(err);
+                }
+            };
+            reader.onerror = reject;
+            reader.readAsArrayBuffer(file);
+        });
+    }
+
+    function makeExcelBlob(rows, sheetName = "Sheet1") {
+        const ws = XLSX.utils.json_to_sheet(rows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, sheetName);
+        const wbOut = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+        return new Blob([wbOut], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    }
+
+    // =========================================================================
+    // Main processing
+    // =========================================================================
+    processBtn.addEventListener("click", async () => {
+        processBtn.disabled = true;
+        progressArea.classList.add("active");
+        resultsArea.classList.remove("active");
+        logOutput.innerHTML = "";
+        outputFiles = [];
+
+        try {
+            // 1. Read global file
+            const globalEntry = uploadedFiles.find(f => f.type === "global");
+            log(`Globaal bestand lezen: ${globalEntry.name}...`, "info");
+            const globalData = await readExcel(globalEntry.file);
+
+            if (globalData.length === 0) {
+                log("FOUT: Globaal bestand is leeg.", "error");
+                return;
+            }
+
+            // Verify columns
+            const requiredCols = Object.values(GLOBAL_COLUMNS);
+            const actualCols = Object.keys(globalData[0]);
+            for (const col of requiredCols) {
+                if (!actualCols.includes(col)) {
+                    log(`FOUT: Kolom '${col}' niet gevonden in globaal bestand.`, "error");
+                    log(`Beschikbare kolommen: ${actualCols.join(", ")}`, "error");
+                    return;
+                }
+            }
+
+            log(`${globalData.length} rijen gevonden in globaal bestand.`, "success");
+
+            // 2. Generate pseudonyms
+            const mapping = {}; // originalId -> pseudonym
+            const uniqueIds = [...new Set(globalData.map(r => String(r[GLOBAL_COLUMNS.id])))];
+            for (const id of uniqueIds) {
+                mapping[id] = generatePseudonym();
+            }
+            log(`${Object.keys(mapping).length} pseudoniemen gegenereerd.`, "success");
+
+            // 3. Create mapping records & encrypt
+            log("Mapping bestand versleutelen...", "info");
+            const mappingRecords = globalData.map(row => ({
+                pseudoniem: mapping[String(row[GLOBAL_COLUMNS.id])],
+                origineel_id: String(row[GLOBAL_COLUMNS.id]),
+                naam: row[GLOBAL_COLUMNS.naam],
+                voornaam: row[GLOBAL_COLUMNS.voornaam],
+                email: row[GLOBAL_COLUMNS.email],
+            }));
+
+            const mappingJson = JSON.stringify(mappingRecords);
+            const enc = new TextEncoder();
+            const encryptedMapping = await encryptData(enc.encode(mappingJson), password.value);
+
+            outputFiles.push({
+                name: "mapping_encrypted.bin",
+                blob: new Blob([encryptedMapping], { type: "application/octet-stream" }),
+                category: "keep",
+            });
+            log("Mapping bestand versleuteld.", "success");
+
+            // 4. Create pseudonymized global file
+            const pseudoGlobalRows = globalData.map(row => ({
+                Pseudoniem_ID: mapping[String(row[GLOBAL_COLUMNS.id])],
+                Geboortedatum: row[GLOBAL_COLUMNS.geboortedatum],
+                "GMD-houder": row[GLOBAL_COLUMNS.gmd_houder],
+            }));
+
+            outputFiles.push({
+                name: "pseudonymized_global.xlsx",
+                blob: makeExcelBlob(pseudoGlobalRows),
+                category: "send",
+            });
+            log("Gepseudonimiseerd globaal bestand aangemaakt.", "success");
+
+            // 5. Process query files
+            const queryEntries = uploadedFiles.filter(f => f.type === "query");
+            log(`${queryEntries.length} query bestanden verwerken...`, "info");
+
+            for (const entry of queryEntries) {
+                log(`  Verwerken: ${entry.name}...`);
+                const queryData = await readExcel(entry.file);
+
+                if (queryData.length === 0) {
+                    log(`  WAARSCHUWING: ${entry.name} is leeg, overslaan.`, "warn");
+                    continue;
+                }
+
+                const qCols = Object.keys(queryData[0]);
+                if (!qCols.includes(QUERY_COLUMNS.id)) {
+                    log(`  WAARSCHUWING: Kolom '${QUERY_COLUMNS.id}' niet gevonden in ${entry.name}, overslaan.`, "warn");
+                    continue;
+                }
+
+                const pseudoRows = [];
+                let skipped = 0;
+                for (const row of queryData) {
+                    const origId = String(row[QUERY_COLUMNS.id]);
+                    if (mapping[origId]) {
+                        const record = { Pseudoniem_ID: mapping[origId] };
+                        if (qCols.includes(QUERY_COLUMNS.domeincode)) {
+                            record.Domeincode = row[QUERY_COLUMNS.domeincode];
+                        }
+                        pseudoRows.push(record);
+                    } else {
+                        skipped++;
+                    }
+                }
+
+                if (skipped > 0) {
+                    log(`  WAARSCHUWING: ${skipped} rijen niet gevonden in globaal bestand.`, "warn");
+                }
+
+                if (pseudoRows.length > 0) {
+                    const stem = entry.name.substring(0, entry.name.lastIndexOf('.'));
+                    outputFiles.push({
+                        name: `pseudonymized_${stem}.xlsx`,
+                        blob: makeExcelBlob(pseudoRows),
+                        category: "send",
+                    });
+                    log(`  ${pseudoRows.length} rijen verwerkt.`, "success");
+                }
+            }
+
+            // Done
+            log("", "");
+            log("PSEUDONIMISATIE VOLTOOID", "success");
+            log(`${outputFiles.filter(f => f.category === "send").length} bestanden om te versturen.`, "info");
+            log("1 mapping bestand om zelf te bewaren.", "info");
+
+            renderResults();
+
+        } catch (err) {
+            log(`FOUT: ${err.message}`, "error");
+            console.error(err);
+        } finally {
+            validateForm();
+        }
+    });
+
+    // =========================================================================
+    // Results rendering & downloads
+    // =========================================================================
+    function renderResults() {
+        resultsArea.classList.add("active");
+
+        const sends = outputFiles.filter(f => f.category === "send");
+        const keeps = outputFiles.filter(f => f.category === "keep");
+
+        sendFiles.innerHTML = sends.map((f, i) => `
+            <div class="download-item send">
+                <div>
+                    <div class="label">${f.name}</div>
+                    <div class="sublabel">Gepseudonimiseerd &mdash; veilig om te versturen</div>
+                </div>
+                <button class="btn-sm btn-green" onclick="downloadFile('send', ${i})">Download</button>
+            </div>
+        `).join("");
+
+        keepFiles.innerHTML = keeps.map((f, i) => `
+            <div class="download-item keep">
+                <div>
+                    <div class="label">${f.name}</div>
+                    <div class="sublabel">Versleuteld &mdash; alleen voor uzelf bewaren</div>
+                </div>
+                <button class="btn-sm btn-amber" onclick="downloadFile('keep', ${i})">Download</button>
+            </div>
+        `).join("");
+
+        resultsArea.scrollIntoView({ behavior: "smooth" });
+    }
+
+    function downloadFile(category, index) {
+        const files = outputFiles.filter(f => f.category === category);
+        const f = files[index];
+        triggerDownload(f.blob, f.name);
+    }
+
+    function triggerDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    // Download all send files as zip (using simple concatenation of individual downloads)
+    document.getElementById("downloadAllSend").addEventListener("click", () => {
+        const sends = outputFiles.filter(f => f.category === "send");
+        // Download each file individually with small delays to avoid browser blocking
+        sends.forEach((f, i) => {
+            setTimeout(() => triggerDownload(f.blob, f.name), i * 300);
+        });
+    });
+
+    // =========================================================================
+    // Decrypt section
+    // =========================================================================
+    document.getElementById("decryptToggle").addEventListener("click", () => {
+        const section = document.getElementById("decryptSection");
+        section.classList.toggle("active");
+    });
+
+    document.getElementById("decryptBtn").addEventListener("click", async () => {
+        const fileInput = document.getElementById("decryptFile");
+        const pw = document.getElementById("decryptPassword").value;
+        const resultDiv = document.getElementById("decryptResult");
+
+        if (!fileInput.files[0] || !pw) {
+            resultDiv.innerHTML = '<p style="color:#dc2626;font-size:0.85rem">Selecteer een bestand en voer het wachtwoord in.</p>';
+            return;
+        }
+
+        try {
+            const arrayBuffer = await fileInput.files[0].arrayBuffer();
+            const encrypted = new Uint8Array(arrayBuffer);
+            const decrypted = await decryptData(encrypted, pw);
+            const json = new TextDecoder().decode(decrypted);
+            const records = JSON.parse(json);
+
+            // Offer as Excel download
+            const blob = makeExcelBlob(records);
+            resultDiv.innerHTML = '<p style="color:#16a34a;font-size:0.85rem">Ontsleuteling geslaagd!</p>';
+            triggerDownload(blob, "mapping_decrypted.xlsx");
+
+        } catch (err) {
+            resultDiv.innerHTML = '<p style="color:#dc2626;font-size:0.85rem">Ontsleuteling mislukt. Mogelijk is het wachtwoord incorrect.</p>';
+        }
+    });
+    </script>
+</body>
+</html>
