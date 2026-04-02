@@ -172,6 +172,25 @@
         .match-ok { color: #16a34a; }
         .match-err { color: #dc2626; }
 
+        .checklist {
+            list-style: none;
+            padding: 0;
+            margin: 0.5rem 0 0 0;
+            font-size: 0.85rem;
+        }
+        .checklist li {
+            padding: 0.15rem 0;
+        }
+        .checklist li::before {
+            display: inline-block;
+            width: 1.2em;
+            margin-right: 0.3em;
+        }
+        .check-ok { color: #16a34a; }
+        .check-ok::before { content: "✓"; }
+        .check-missing { color: #dc2626; }
+        .check-missing::before { content: "✗"; }
+
         .warning-box {
             background: #fefce8;
             border: 1px solid #fde047;
@@ -413,6 +432,11 @@
         <div class="card">
             <h2><span class="step-number">3</span> Pseudonimiseren</h2>
             <button class="btn btn-primary" id="processBtn" disabled>Bestanden verwerken</button>
+            <ul class="checklist" id="formChecklist">
+                <li id="checkGlobal" class="check-missing">Globaal bestand geüpload</li>
+                <li id="checkQuery" class="check-missing">Query bestand geüpload</li>
+                <li id="checkPassword" class="check-missing">Wachtwoorden ingevuld en gelijk</li>
+            </ul>
 
             <div class="progress-area" id="progressArea">
                 <div class="log" id="logOutput"></div>
@@ -584,6 +608,10 @@
         const hasQuery = uploadedFiles.some(f => f.type === "query");
         const pwOk = checkPasswords();
         processBtn.disabled = !(hasGlobal && hasQuery && pwOk);
+
+        document.getElementById("checkGlobal").className = hasGlobal ? "check-ok" : "check-missing";
+        document.getElementById("checkQuery").className = hasQuery ? "check-ok" : "check-missing";
+        document.getElementById("checkPassword").className = pwOk ? "check-ok" : "check-missing";
     }
 
     // =========================================================================
