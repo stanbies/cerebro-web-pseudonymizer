@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cerebro - Pseudonimisatie Tool</title>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -908,13 +909,13 @@
         URL.revokeObjectURL(url);
     }
 
-    // Download all send files as zip (using simple concatenation of individual downloads)
-    document.getElementById("downloadAllSend").addEventListener("click", () => {
+    // Download all send files as a single zip
+    document.getElementById("downloadAllSend").addEventListener("click", async () => {
         const sends = outputFiles.filter(f => f.category === "send");
-        // Download each file individually with small delays to avoid browser blocking
-        sends.forEach((f, i) => {
-            setTimeout(() => triggerDownload(f.blob, f.name), i * 300);
-        });
+        const zip = new JSZip();
+        sends.forEach(f => zip.file(f.name, f.blob));
+        const zipBlob = await zip.generateAsync({ type: "blob" });
+        triggerDownload(zipBlob, "pseudonieme_bestanden.zip");
     });
 
     // =========================================================================
