@@ -259,8 +259,10 @@
             font-family: 'Cascadia Code', 'Fira Code', monospace;
             font-size: 0.8rem;
             line-height: 1.6;
-            max-height: 200px;
+            height: 200px;
+            min-height: 60px;
             overflow-y: auto;
+            resize: vertical;
         }
 
         .log .success { color: #4ade80; }
@@ -383,6 +385,124 @@
             display: block;
         }
 
+        /* Config panels */
+        .config-card { display: none; }
+        .config-card.active { display: block; }
+
+        .config-panel {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 1rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .config-panel-header {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.75rem;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+
+        .config-label {
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: #475569;
+            margin-bottom: 0.3rem;
+            display: block;
+        }
+
+        .id-select {
+            width: 100%;
+            padding: 0.45rem 0.6rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            margin-bottom: 0.75rem;
+            background: #fff;
+        }
+
+        .config-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.82rem;
+        }
+
+        .config-table th {
+            text-align: left;
+            font-weight: 600;
+            color: #64748b;
+            padding: 0.3rem 0.5rem;
+            border-bottom: 1px solid #e2e8f0;
+            font-size: 0.78rem;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+        }
+
+        .config-table td {
+            padding: 0.35rem 0.5rem;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .config-table select {
+            padding: 0.25rem 0.4rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            background: #fff;
+        }
+
+        .sample-values {
+            color: #94a3b8;
+            font-size: 0.78rem;
+            max-width: 180px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .config-note {
+            font-size: 0.83rem;
+            color: #64748b;
+            margin-top: 0.5rem;
+        }
+
+        /* Password toggle */
+        .password-wrapper {
+            display: flex;
+            gap: 0.4rem;
+        }
+
+        .password-wrapper input {
+            flex: 1;
+        }
+
+        .pw-toggle {
+            padding: 0.5rem 0.7rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            background: #f8fafc;
+            color: #475569;
+            font-size: 0.8rem;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .pw-toggle:hover {
+            background: #e2e8f0;
+        }
+
+        /* Smaller drop zone for decrypt */
+        .drop-zone-sm {
+            padding: 1rem;
+        }
+
+        .drop-zone-sm p {
+            font-size: 0.83rem;
+        }
+
         footer {
             text-align: center;
             color: #94a3b8;
@@ -413,14 +533,29 @@
             <div class="file-list" id="fileList"></div>
         </div>
 
-        <!-- Step 2: Password -->
+        <!-- Step 2: Column configuration -->
+        <div class="card config-card" id="configCard">
+            <h2><span class="step-number">2</span> Kolommen configureren</h2>
+            <p style="font-size:0.85rem;color:#64748b;margin-bottom:0.75rem;">
+                Geef aan welke kolom de patiënt-ID bevat en wat er met de overige kolommen moet gebeuren.
+            </p>
+            <div id="configPanels"></div>
+        </div>
+
+        <!-- Step 3: Password -->
         <div class="card">
-            <h2><span class="step-number">2</span> Wachtwoord instellen</h2>
+            <h2><span class="step-number">3</span> Wachtwoord instellen</h2>
             <div class="password-group">
                 <label for="password">Wachtwoord (min. 8 tekens)</label>
-                <input type="password" id="password" placeholder="Sterk wachtwoord">
+                <div class="password-wrapper">
+                    <input type="password" id="password" placeholder="Sterk wachtwoord">
+                    <button type="button" class="pw-toggle" onclick="togglePassword('password', this)">Toon</button>
+                </div>
                 <label for="passwordConfirm">Bevestig wachtwoord</label>
-                <input type="password" id="passwordConfirm" placeholder="Herhaal wachtwoord">
+                <div class="password-wrapper">
+                    <input type="password" id="passwordConfirm" placeholder="Herhaal wachtwoord">
+                    <button type="button" class="pw-toggle" onclick="togglePassword('passwordConfirm', this)">Toon</button>
+                </div>
                 <div class="password-match" id="passwordMatch"></div>
             </div>
             <div class="warning-box">
@@ -429,13 +564,14 @@
             </div>
         </div>
 
-        <!-- Step 3: Process -->
+        <!-- Step 4: Process -->
         <div class="card">
-            <h2><span class="step-number">3</span> Pseudonimiseren</h2>
+            <h2><span class="step-number">4</span> Pseudonimiseren</h2>
             <button class="btn btn-primary" id="processBtn" disabled>Bestanden verwerken</button>
             <ul class="checklist" id="formChecklist">
                 <li id="checkGlobal" class="check-missing">Globaal bestand geüpload</li>
                 <li id="checkQuery" class="check-missing">Query bestand geüpload</li>
+                <li id="checkConfig" class="check-missing">Kolommen geconfigureerd</li>
                 <li id="checkPassword" class="check-missing">Wachtwoorden ingevuld en gelijk</li>
             </ul>
 
@@ -444,10 +580,10 @@
             </div>
         </div>
 
-        <!-- Step 4: Results -->
+        <!-- Step 5: Results -->
         <div class="results-area" id="resultsArea">
             <div class="card">
-                <h2><span class="step-number">4</span> Resultaten downloaden</h2>
+                <h2><span class="step-number">5</span> Resultaten downloaden</h2>
 
                 <div class="section-label">Versturen naar Cerebro</div>
                 <div class="download-group" id="sendFiles"></div>
@@ -472,10 +608,16 @@
             <div class="card">
                 <h2>Mapping ontsleutelen</h2>
                 <div class="password-group" style="margin-bottom:0.75rem">
-                    <label for="decryptFile">Versleuteld mapping bestand (.bin)</label>
-                    <input type="file" id="decryptFile" accept=".bin" style="display:block; font-size:0.9rem;">
+                    <label>Versleuteld mapping bestand (.bin)</label>
+                    <div class="drop-zone drop-zone-sm" id="decryptDropZone">
+                        <p id="decryptDropLabel">Sleep uw .bin bestand hierheen of <span class="browse">klik om te bladeren</span></p>
+                        <input type="file" id="decryptFile" accept=".bin">
+                    </div>
                     <label for="decryptPassword">Wachtwoord</label>
-                    <input type="password" id="decryptPassword" placeholder="Wachtwoord">
+                    <div class="password-wrapper">
+                        <input type="password" id="decryptPassword" placeholder="Wachtwoord">
+                        <button type="button" class="pw-toggle" onclick="togglePassword('decryptPassword', this)">Toon</button>
+                    </div>
                 </div>
                 <button class="btn btn-primary" id="decryptBtn">Ontsleutelen</button>
                 <div id="decryptResult" style="margin-top:0.75rem"></div>
@@ -489,21 +631,9 @@
 
     <script>
     // =========================================================================
-    // Configuration - must match the Python tool
+    // Configuration
     // =========================================================================
     const GLOBAL_FILE_NAME = "global";
-    const GLOBAL_COLUMNS = {
-        id: "INSZ",
-        naam: "Familienaam",
-        voornaam: "Voornamen",
-        geboortedatum: "Geboortedatum",
-        email: "E-mail",
-        gmd_houder: "GMD",
-    };
-    const QUERY_COLUMNS = {
-        id: "INSZ",
-        domeincode: "Domein",
-    };
 
     // =========================================================================
     // State
@@ -528,7 +658,7 @@
     const keepFiles = document.getElementById("keepFiles");
 
     // =========================================================================
-    // File upload handling
+    // File upload event listeners
     // =========================================================================
     dropZone.addEventListener("click", () => fileInput.click());
     dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
@@ -538,9 +668,144 @@
         dropZone.classList.remove("dragover");
         addFiles(e.dataTransfer.files);
     });
-    fileInput.addEventListener("change", () => { addFiles(fileInput.files); fileInput.value = ""; });
+    fileInput.addEventListener("change", async () => { await addFiles(fileInput.files); fileInput.value = ""; });
 
-    function addFiles(files) {
+    // =========================================================================
+    // Smart defaults for column detection
+    // =========================================================================
+    function esc(str) {
+        const d = document.createElement("div");
+        d.textContent = str;
+        return d.innerHTML;
+    }
+
+    const ID_PATTERNS = [
+        /^insz$/i, /^rijksregisternummer$/i, /^rrn$/i,
+        /^patient.*id$/i, /^patientnummer$/i, /^id$/i, /^niss$/i,
+    ];
+    const PII_PATTERNS = [
+        /naam/i, /name/i, /voornaam/i, /voornamen/i,
+        /familienaam/i, /achternaam/i,
+        /e-?mail/i, /email/i, /telefoon/i, /phone/i, /tel$/i,
+        /adres/i, /address/i, /straat/i, /postcode/i,
+        /gsm/i, /mobile/i,
+    ];
+
+    function detectDefaults(headers, fileType) {
+        let idColumn = null;
+        for (const pattern of ID_PATTERNS) {
+            const match = headers.find(h => pattern.test(h.trim()));
+            if (match) { idColumn = match; break; }
+        }
+        if (!idColumn) idColumn = headers[0];
+
+        const columnRoles = {};
+        if (fileType === "global") {
+            for (const header of headers) {
+                if (header === idColumn) continue;
+                const isPii = PII_PATTERNS.some(p => p.test(header.trim()));
+                columnRoles[header] = isPii ? "pii" : "include";
+            }
+        }
+        return { idColumn, columnRoles };
+    }
+
+    // =========================================================================
+    // Config panel rendering
+    // =========================================================================
+    function renderConfigPanels() {
+        const container = document.getElementById("configPanels");
+        const configCard = document.getElementById("configCard");
+
+        if (uploadedFiles.length === 0 || !uploadedFiles.some(f => f.config)) {
+            configCard.classList.remove("active");
+            return;
+        }
+        configCard.classList.add("active");
+
+        container.innerHTML = uploadedFiles.map((f, i) => {
+            if (!f.config) return "";
+            const { headers, sampleRows, idColumn, columnRoles } = f.config;
+            if (headers.length === 0) return `<div class="config-panel"><em>Bestand is leeg</em></div>`;
+
+            const idOptions = headers.map(h =>
+                `<option value="${esc(h)}" ${h === idColumn ? "selected" : ""}>${esc(h)}</option>`
+            ).join("");
+
+            let columnsHtml = "";
+            if (f.type === "global") {
+                const nonIdHeaders = headers.filter(h => h !== idColumn);
+                columnsHtml = `
+                    <table class="config-table">
+                        <thead><tr><th>Kolom</th><th>Voorbeeld</th><th>Rol</th></tr></thead>
+                        <tbody>
+                            ${nonIdHeaders.map(h => {
+                                const samples = sampleRows
+                                    .map(r => String(r[h] ?? ""))
+                                    .filter(Boolean)
+                                    .slice(0, 2)
+                                    .join(", ");
+                                const role = columnRoles[h] || "include";
+                                return `<tr>
+                                    <td>${esc(h)}</td>
+                                    <td class="sample-values" title="${esc(samples)}">${esc(samples)}</td>
+                                    <td>
+                                        <select onchange="updateColumnRole(${i}, '${esc(h).replace(/'/g, "\\'")}', this.value)">
+                                            <option value="pii" ${role === "pii" ? "selected" : ""}>PII (mapping)</option>
+                                            <option value="include" ${role === "include" ? "selected" : ""}>Opnemen</option>
+                                            <option value="exclude" ${role === "exclude" ? "selected" : ""}>Uitsluiten</option>
+                                        </select>
+                                    </td>
+                                </tr>`;
+                            }).join("")}
+                        </tbody>
+                    </table>`;
+            } else {
+                columnsHtml = `<p class="config-note">Alle overige kolommen worden opgenomen in het gepseudonimiseerd bestand.</p>`;
+            }
+
+            return `
+                <div class="config-panel">
+                    <div class="config-panel-header">
+                        <span>${esc(f.name)}</span>
+                        <span class="tag ${f.type === "global" ? "tag-global" : "tag-query"}">${f.type}</span>
+                    </div>
+                    <label class="config-label">Patiënt ID kolom</label>
+                    <select class="id-select" onchange="updateIdColumn(${i}, this.value)">${idOptions}</select>
+                    ${columnsHtml}
+                </div>`;
+        }).join("");
+    }
+
+    function updateIdColumn(fileIndex, columnName) {
+        const f = uploadedFiles[fileIndex];
+        f.config.idColumn = columnName;
+        // Recalculate roles for the global file when ID column changes
+        if (f.type === "global") {
+            const oldRoles = f.config.columnRoles;
+            const newRoles = {};
+            for (const h of f.config.headers) {
+                if (h === columnName) continue;
+                // Preserve existing role if it had one, otherwise detect default
+                if (oldRoles[h]) {
+                    newRoles[h] = oldRoles[h];
+                } else {
+                    const isPii = PII_PATTERNS.some(p => p.test(h.trim()));
+                    newRoles[h] = isPii ? "pii" : "include";
+                }
+            }
+            f.config.columnRoles = newRoles;
+        }
+        renderConfigPanels();
+        validateForm();
+    }
+
+    function updateColumnRole(fileIndex, columnName, role) {
+        uploadedFiles[fileIndex].config.columnRoles[columnName] = role;
+        validateForm();
+    }
+
+    async function addFiles(files) {
         for (const file of files) {
             const ext = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
             if (![".xlsx", ".xls", ".xlsm", ".xlsb"].includes(ext)) continue;
@@ -548,15 +813,32 @@
 
             const stem = file.name.substring(0, file.name.lastIndexOf('.')).toLowerCase();
             const type = stem === GLOBAL_FILE_NAME ? "global" : "query";
-            uploadedFiles.push({ file, name: file.name, type });
+
+            const parsedData = await readExcel(file);
+            const headers = parsedData.length > 0 ? Object.keys(parsedData[0]) : [];
+            const sampleRows = parsedData.slice(0, 3);
+            const defaults = detectDefaults(headers, type);
+
+            uploadedFiles.push({
+                file, name: file.name, type,
+                parsedData,
+                config: {
+                    headers,
+                    sampleRows,
+                    idColumn: defaults.idColumn,
+                    columnRoles: defaults.columnRoles,
+                },
+            });
         }
         renderFileList();
+        renderConfigPanels();
         validateForm();
     }
 
     function removeFile(index) {
         uploadedFiles.splice(index, 1);
         renderFileList();
+        renderConfigPanels();
         validateForm();
     }
 
@@ -608,10 +890,19 @@
         const hasGlobal = uploadedFiles.some(f => f.type === "global");
         const hasQuery = uploadedFiles.some(f => f.type === "query");
         const pwOk = checkPasswords();
-        processBtn.disabled = !(hasGlobal && hasQuery && pwOk);
+
+        let configOk = false;
+        if (hasGlobal || hasQuery) {
+            configOk = uploadedFiles.every(f =>
+                f.config && f.config.idColumn && f.config.headers.length > 0
+            );
+        }
+
+        processBtn.disabled = !(hasGlobal && hasQuery && pwOk && configOk);
 
         document.getElementById("checkGlobal").className = hasGlobal ? "check-ok" : "check-missing";
         document.getElementById("checkQuery").className = hasQuery ? "check-ok" : "check-missing";
+        document.getElementById("checkConfig").className = configOk ? "check-ok" : "check-missing";
         document.getElementById("checkPassword").className = pwOk ? "check-ok" : "check-missing";
     }
 
@@ -731,46 +1022,43 @@
         outputFiles = [];
 
         try {
-            // 1. Read global file
+            // 1. Read global file (already cached from upload)
             const globalEntry = uploadedFiles.find(f => f.type === "global");
+            const gc = globalEntry.config;
             log(`Globaal bestand lezen: ${globalEntry.name}...`, "info");
-            const globalData = await readExcel(globalEntry.file);
+            const globalData = globalEntry.parsedData;
 
             if (globalData.length === 0) {
                 log("FOUT: Globaal bestand is leeg.", "error");
                 return;
             }
 
-            // Verify columns
-            const requiredCols = Object.values(GLOBAL_COLUMNS);
-            const actualCols = Object.keys(globalData[0]);
-            for (const col of requiredCols) {
-                if (!actualCols.includes(col)) {
-                    log(`FOUT: Kolom '${col}' niet gevonden in globaal bestand.`, "error");
-                    log(`Beschikbare kolommen: ${actualCols.join(", ")}`, "error");
-                    return;
-                }
-            }
-
             log(`${globalData.length} rijen gevonden in globaal bestand.`, "success");
 
-            // 2. Generate pseudonyms
+            // 2. Generate pseudonyms using configured ID column
             const mapping = {}; // originalId -> pseudonym
-            const uniqueIds = [...new Set(globalData.map(r => String(r[GLOBAL_COLUMNS.id])))];
+            const uniqueIds = [...new Set(globalData.map(r => String(r[gc.idColumn])))];
             for (const id of uniqueIds) {
                 mapping[id] = generatePseudonym();
             }
             log(`${Object.keys(mapping).length} pseudoniemen gegenereerd.`, "success");
 
-            // 3. Create mapping records & encrypt
+            // 3. Create mapping records (PII columns) & encrypt
             log("Mapping bestand versleutelen...", "info");
-            const mappingRecords = globalData.map(row => ({
-                pseudoniem: mapping[String(row[GLOBAL_COLUMNS.id])],
-                origineel_id: String(row[GLOBAL_COLUMNS.id]),
-                naam: row[GLOBAL_COLUMNS.naam],
-                voornaam: row[GLOBAL_COLUMNS.voornaam],
-                email: row[GLOBAL_COLUMNS.email],
-            }));
+            const piiColumns = Object.entries(gc.columnRoles)
+                .filter(([, role]) => role === "pii")
+                .map(([col]) => col);
+
+            const mappingRecords = globalData.map(row => {
+                const record = {
+                    pseudoniem: mapping[String(row[gc.idColumn])],
+                    origineel_id: String(row[gc.idColumn]),
+                };
+                for (const col of piiColumns) {
+                    record[col] = row[col];
+                }
+                return record;
+            });
 
             const mappingJson = JSON.stringify(mappingRecords);
             const enc = new TextEncoder();
@@ -783,12 +1071,18 @@
             });
             log("Mapping bestand versleuteld.", "success");
 
-            // 4. Create pseudonymized global file
-            const pseudoGlobalRows = globalData.map(row => ({
-                Pseudoniem_ID: mapping[String(row[GLOBAL_COLUMNS.id])],
-                Geboortedatum: row[GLOBAL_COLUMNS.geboortedatum],
-                "GMD-houder": row[GLOBAL_COLUMNS.gmd_houder],
-            }));
+            // 4. Create pseudonymized global file (include columns)
+            const includeColumns = Object.entries(gc.columnRoles)
+                .filter(([, role]) => role === "include")
+                .map(([col]) => col);
+
+            const pseudoGlobalRows = globalData.map(row => {
+                const record = { Pseudoniem_ID: mapping[String(row[gc.idColumn])] };
+                for (const col of includeColumns) {
+                    record[col] = row[col];
+                }
+                return record;
+            });
 
             outputFiles.push({
                 name: "pseudonymized_global.xlsx",
@@ -803,27 +1097,24 @@
 
             for (const entry of queryEntries) {
                 log(`  Verwerken: ${entry.name}...`);
-                const queryData = await readExcel(entry.file);
+                const qc = entry.config;
+                const queryData = entry.parsedData;
 
                 if (queryData.length === 0) {
                     log(`  WAARSCHUWING: ${entry.name} is leeg, overslaan.`, "warn");
                     continue;
                 }
 
-                const qCols = Object.keys(queryData[0]);
-                if (!qCols.includes(QUERY_COLUMNS.id)) {
-                    log(`  WAARSCHUWING: Kolom '${QUERY_COLUMNS.id}' niet gevonden in ${entry.name}, overslaan.`, "warn");
-                    continue;
-                }
-
                 const pseudoRows = [];
                 let skipped = 0;
                 for (const row of queryData) {
-                    const origId = String(row[QUERY_COLUMNS.id]);
+                    const origId = String(row[qc.idColumn]);
                     if (mapping[origId]) {
                         const record = { Pseudoniem_ID: mapping[origId] };
-                        if (qCols.includes(QUERY_COLUMNS.domeincode)) {
-                            record.Domeincode = row[QUERY_COLUMNS.domeincode];
+                        for (const col of qc.headers) {
+                            if (col !== qc.idColumn) {
+                                record[col] = row[col];
+                            }
                         }
                         pseudoRows.push(record);
                     } else {
@@ -919,11 +1210,47 @@
     });
 
     // =========================================================================
+    // Password toggle
+    // =========================================================================
+    function togglePassword(inputId, btn) {
+        const input = document.getElementById(inputId);
+        if (input.type === "password") {
+            input.type = "text";
+            btn.textContent = "Verberg";
+        } else {
+            input.type = "password";
+            btn.textContent = "Toon";
+        }
+    }
+
+    // =========================================================================
     // Decrypt section
     // =========================================================================
     document.getElementById("decryptToggle").addEventListener("click", () => {
         const section = document.getElementById("decryptSection");
         section.classList.toggle("active");
+    });
+
+    // Decrypt drop zone
+    const decryptDropZone = document.getElementById("decryptDropZone");
+    const decryptFileInput = document.getElementById("decryptFile");
+    const decryptDropLabel = document.getElementById("decryptDropLabel");
+
+    decryptDropZone.addEventListener("click", () => decryptFileInput.click());
+    decryptDropZone.addEventListener("dragover", (e) => { e.preventDefault(); decryptDropZone.classList.add("dragover"); });
+    decryptDropZone.addEventListener("dragleave", () => decryptDropZone.classList.remove("dragover"));
+    decryptDropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        decryptDropZone.classList.remove("dragover");
+        if (e.dataTransfer.files.length > 0) {
+            decryptFileInput.files = e.dataTransfer.files;
+            decryptDropLabel.textContent = e.dataTransfer.files[0].name;
+        }
+    });
+    decryptFileInput.addEventListener("change", () => {
+        if (decryptFileInput.files[0]) {
+            decryptDropLabel.textContent = decryptFileInput.files[0].name;
+        }
     });
 
     document.getElementById("decryptBtn").addEventListener("click", async () => {
