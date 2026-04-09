@@ -531,6 +531,24 @@
                 <input type="file" id="fileInput" multiple accept=".xlsx,.xls,.xlsm,.xlsb">
             </div>
             <div class="file-list" id="fileList"></div>
+
+            <hr class="divider">
+            <label class="config-label">Vorige mapping hergebruiken (optioneel)</label>
+            <p style="font-size:0.83rem;color:#64748b;margin-bottom:0.5rem;">
+                Upload een vorig mapping bestand om bestaande pseudoniemen te behouden.
+            </p>
+            <div class="drop-zone drop-zone-sm" id="prevMappingDropZone">
+                <p id="prevMappingDropLabel">Sleep uw .bin bestand hierheen of <span class="browse">klik om te bladeren</span></p>
+                <input type="file" id="prevMappingFile" accept=".bin">
+            </div>
+            <div id="prevMappingPasswordGroup" style="display:none">
+                <label class="config-label" style="margin-top:0.5rem;">Wachtwoord vorige mapping</label>
+                <div class="password-wrapper">
+                    <input type="password" id="prevMappingPassword" placeholder="Wachtwoord">
+                    <button type="button" class="pw-toggle" onclick="togglePassword('prevMappingPassword', this)">Toon</button>
+                </div>
+                <div id="prevMappingStatus" style="margin-top:0.4rem;font-size:0.83rem;"></div>
+            </div>
         </div>
 
         <!-- Step 2: Column configuration -->
@@ -640,6 +658,7 @@
     // =========================================================================
     let uploadedFiles = []; // { file: File, name: string, type: 'global'|'query' }
     let outputFiles = [];   // { name: string, blob: Blob, category: 'send'|'keep' }
+    let previousMappingRecords = null; // decrypted array from previous mapping
 
     // =========================================================================
     // DOM refs
@@ -669,6 +688,75 @@
         addFiles(e.dataTransfer.files);
     });
     fileInput.addEventListener("change", async () => { await addFiles(fileInput.files); fileInput.value = ""; });
+
+    // =========================================================================
+    // Previous mapping upload
+    // =========================================================================
+    const prevMappingDropZone = document.getElementById("prevMappingDropZone");
+    const prevMappingFileInput = document.getElementById("prevMappingFile");
+    const prevMappingDropLabel = document.getElementById("prevMappingDropLabel");
+    const prevMappingPasswordGroup = document.getElementById("prevMappingPasswordGroup");
+    const prevMappingPasswordInput = document.getElementById("prevMappingPassword");
+    const prevMappingStatus = document.getElementById("prevMappingStatus");
+
+    let prevMappingFileRef = null; // raw File object for decryption
+
+    prevMappingDropZone.addEventListener("click", () => prevMappingFileInput.click());
+    prevMappingDropZone.addEventListener("dragover", (e) => { e.preventDefault(); prevMappingDropZone.classList.add("dragover"); });
+    prevMappingDropZone.addEventListener("dragleave", () => prevMappingDropZone.classList.remove("dragover"));
+    prevMappingDropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        prevMappingDropZone.classList.remove("dragover");
+        if (e.dataTransfer.files.length > 0) {
+            setPrevMappingFile(e.dataTransfer.files[0]);
+        }
+    });
+    prevMappingFileInput.addEventListener("change", () => {
+        if (prevMappingFileInput.files[0]) {
+            setPrevMappingFile(prevMappingFileInput.files[0]);
+        }
+    });
+
+    function setPrevMappingFile(file) {
+        prevMappingFileRef = file;
+        prevMappingDropLabel.innerHTML = `${esc(file.name)} <button class="remove" onclick="event.stopPropagation(); clearPrevMapping()" style="margin-left:0.5rem;">&times;</button>`;
+        prevMappingPasswordGroup.style.display = "";
+        prevMappingPasswordInput.value = "";
+        previousMappingRecords = null;
+        prevMappingStatus.textContent = "";
+    }
+
+    function clearPrevMapping() {
+        prevMappingFileRef = null;
+        previousMappingRecords = null;
+        prevMappingFileInput.value = "";
+        prevMappingDropLabel.innerHTML = 'Sleep uw .bin bestand hierheen of <span class="browse">klik om te bladeren</span>';
+        prevMappingPasswordGroup.style.display = "none";
+        prevMappingStatus.textContent = "";
+    }
+
+    prevMappingPasswordInput.addEventListener("input", async () => {
+        const pw = prevMappingPasswordInput.value;
+        if (!pw || !prevMappingFileRef) return;
+
+        try {
+            const arrayBuffer = await prevMappingFileRef.arrayBuffer();
+            const encrypted = new Uint8Array(arrayBuffer);
+            const decrypted = await decryptData(encrypted, pw);
+            const json = new TextDecoder().decode(decrypted);
+            const records = JSON.parse(json);
+            previousMappingRecords = records;
+            const uniqueIds = new Set(records.map(r => r.origineel_id));
+            prevMappingStatus.innerHTML = `<span style="color:#16a34a">${uniqueIds.size} bestaande pseudoniemen geladen.</span>`;
+        } catch {
+            previousMappingRecords = null;
+            if (pw.length >= 8) {
+                prevMappingStatus.innerHTML = `<span style="color:#dc2626">Ontsleuteling mislukt — controleer het wachtwoord.</span>`;
+            } else {
+                prevMappingStatus.textContent = "";
+            }
+        }
+    });
 
     // =========================================================================
     // Smart defaults for column detection
@@ -1037,11 +1125,28 @@
 
             // 2. Generate pseudonyms using configured ID column
             const mapping = {}; // originalId -> pseudonym
+            const previousMap = {};
+            let reusedCount = 0;
+            if (previousMappingRecords) {
+                for (const rec of previousMappingRecords) {
+                    previousMap[rec.origineel_id] = rec.pseudoniem;
+                }
+                log(`Vorige mapping geladen: ${Object.keys(previousMap).length} bestaande pseudoniemen beschikbaar.`, "info");
+            }
             const uniqueIds = [...new Set(globalData.map(r => String(r[gc.idColumn])))];
             for (const id of uniqueIds) {
-                mapping[id] = generatePseudonym();
+                if (previousMap[id]) {
+                    mapping[id] = previousMap[id];
+                    reusedCount++;
+                } else {
+                    mapping[id] = generatePseudonym();
+                }
             }
-            log(`${Object.keys(mapping).length} pseudoniemen gegenereerd.`, "success");
+            if (previousMappingRecords) {
+                log(`${reusedCount} bestaande pseudoniemen hergebruikt, ${uniqueIds.length - reusedCount} nieuwe gegenereerd.`, "success");
+            } else {
+                log(`${uniqueIds.length} pseudoniemen gegenereerd.`, "success");
+            }
 
             // 3. Create mapping records (PII columns) & encrypt
             log("Mapping bestand versleutelen...", "info");
@@ -1049,6 +1154,8 @@
                 .filter(([, role]) => role === "pii")
                 .map(([col]) => col);
 
+            // Build mapping records from current global data
+            const currentIds = new Set(globalData.map(r => String(r[gc.idColumn])));
             const mappingRecords = globalData.map(row => {
                 const record = {
                     pseudoniem: mapping[String(row[gc.idColumn])],
@@ -1059,6 +1166,20 @@
                 }
                 return record;
             });
+
+            // Append previous-only patients (no longer in current global) to preserve their mapping
+            if (previousMappingRecords) {
+                let keptCount = 0;
+                for (const oldRec of previousMappingRecords) {
+                    if (!currentIds.has(oldRec.origineel_id)) {
+                        mappingRecords.push(oldRec);
+                        keptCount++;
+                    }
+                }
+                if (keptCount > 0) {
+                    log(`${keptCount} patiënten uit vorige mapping bewaard (niet meer in huidig globaal bestand).`, "info");
+                }
+            }
 
             const mappingJson = JSON.stringify(mappingRecords);
             const enc = new TextEncoder();
