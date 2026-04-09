@@ -685,7 +685,7 @@
     dropZone.addEventListener("drop", (e) => {
         e.preventDefault();
         dropZone.classList.remove("dragover");
-        addFiles(e.dataTransfer.files);
+        addFiles(e.dataTransfer.files).catch(err => console.error("File upload error:", err));
     });
     fileInput.addEventListener("change", async () => { await addFiles(fileInput.files); fileInput.value = ""; });
 
@@ -735,27 +735,35 @@
         prevMappingStatus.textContent = "";
     }
 
-    prevMappingPasswordInput.addEventListener("input", async () => {
-        const pw = prevMappingPasswordInput.value;
-        if (!pw || !prevMappingFileRef) return;
+    let prevMappingDebounce = null;
+    let prevMappingSeq = 0;
+    prevMappingPasswordInput.addEventListener("input", () => {
+        clearTimeout(prevMappingDebounce);
+        prevMappingDebounce = setTimeout(async () => {
+            const seq = ++prevMappingSeq;
+            const pw = prevMappingPasswordInput.value;
+            if (!pw || !prevMappingFileRef) return;
 
-        try {
-            const arrayBuffer = await prevMappingFileRef.arrayBuffer();
-            const encrypted = new Uint8Array(arrayBuffer);
-            const decrypted = await decryptData(encrypted, pw);
-            const json = new TextDecoder().decode(decrypted);
-            const records = JSON.parse(json);
-            previousMappingRecords = records;
-            const uniqueIds = new Set(records.map(r => r.origineel_id));
-            prevMappingStatus.innerHTML = `<span style="color:#16a34a">${uniqueIds.size} bestaande pseudoniemen geladen.</span>`;
-        } catch {
-            previousMappingRecords = null;
-            if (pw.length >= 8) {
-                prevMappingStatus.innerHTML = `<span style="color:#dc2626">Ontsleuteling mislukt — controleer het wachtwoord.</span>`;
-            } else {
-                prevMappingStatus.textContent = "";
+            try {
+                const arrayBuffer = await prevMappingFileRef.arrayBuffer();
+                const encrypted = new Uint8Array(arrayBuffer);
+                const decrypted = await decryptData(encrypted, pw);
+                if (seq !== prevMappingSeq) return; // discard stale result
+                const json = new TextDecoder().decode(decrypted);
+                const records = JSON.parse(json);
+                previousMappingRecords = records;
+                const uniqueIds = new Set(records.map(r => normalizeId(r.origineel_id)));
+                prevMappingStatus.innerHTML = `<span style="color:#16a34a">${uniqueIds.size} bestaande pseudoniemen geladen.</span>`;
+            } catch {
+                if (seq !== prevMappingSeq) return; // discard stale result
+                previousMappingRecords = null;
+                if (pw.length >= 8) {
+                    prevMappingStatus.innerHTML = `<span style="color:#dc2626">Ontsleuteling mislukt — controleer het wachtwoord.</span>`;
+                } else {
+                    prevMappingStatus.textContent = "";
+                }
             }
-        }
+        }, 300);
     });
 
     // =========================================================================
@@ -838,7 +846,7 @@
                                     <td>${esc(h)}</td>
                                     <td class="sample-values" title="${esc(samples)}">${esc(samples)}</td>
                                     <td>
-                                        <select onchange="updateColumnRole(${i}, '${esc(h).replace(/'/g, "\\'")}', this.value)">
+                                        <select onchange="updateColumnRole(${i}, '${esc(h).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}', this.value)">
                                             <option value="pii" ${role === "pii" ? "selected" : ""}>PII (mapping)</option>
                                             <option value="include" ${role === "include" ? "selected" : ""}>Opnemen</option>
                                             <option value="exclude" ${role === "exclude" ? "selected" : ""}>Uitsluiten</option>
@@ -897,12 +905,17 @@
         for (const file of files) {
             const ext = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
             if (![".xlsx", ".xls", ".xlsm", ".xlsb"].includes(ext)) continue;
-            if (uploadedFiles.some(f => f.name === file.name)) continue;
+            if (uploadedFiles.some(f => f.name.toLowerCase() === file.name.toLowerCase())) continue;
 
             const stem = file.name.substring(0, file.name.lastIndexOf('.')).toLowerCase();
             const type = stem === GLOBAL_FILE_NAME ? "global" : "query";
 
-            const parsedData = await readExcel(file);
+            if (type === "global" && uploadedFiles.some(f => f.type === "global")) {
+                alert("Er is al een globaal bestand geüpload. Verwijder het bestaande globale bestand eerst.");
+                continue;
+            }
+
+            const { data: parsedData, sheetCount } = await readExcel(file);
             const headers = parsedData.length > 0 ? Object.keys(parsedData[0]) : [];
             const sampleRows = parsedData.slice(0, 3);
             const defaults = detectDefaults(headers, type);
@@ -910,6 +923,7 @@
             uploadedFiles.push({
                 file, name: file.name, type,
                 parsedData,
+                sheetWarning: sheetCount > 1 ? `Alleen het eerste blad wordt gebruikt (${sheetCount} bladen gevonden).` : null,
                 config: {
                     headers,
                     sampleRows,
@@ -933,12 +947,13 @@
     function renderFileList() {
         fileList.innerHTML = uploadedFiles.map((f, i) => `
             <div class="file-item">
-                <span class="name">${f.name}</span>
+                <span class="name">${esc(f.name)}</span>
                 <span>
                     <span class="tag ${f.type === 'global' ? 'tag-global' : 'tag-query'}">${f.type}</span>
                     <button class="remove" onclick="removeFile(${i})">&times;</button>
                 </span>
             </div>
+            ${f.sheetWarning ? `<div style="font-size:0.78rem;color:#d97706;padding:0 0.75rem 0.25rem;">${esc(f.sheetWarning)}</div>` : ''}
         `).join("");
     }
 
@@ -984,6 +999,14 @@
             configOk = uploadedFiles.every(f =>
                 f.config && f.config.idColumn && f.config.headers.length > 0
             );
+            // Global file must have at least one column set to "include"
+            if (configOk && hasGlobal) {
+                const globalFile = uploadedFiles.find(f => f.type === "global");
+                if (globalFile && globalFile.config) {
+                    const hasInclude = Object.values(globalFile.config.columnRoles).some(r => r === "include");
+                    if (!hasInclude) configOk = false;
+                }
+            }
         }
 
         processBtn.disabled = !(hasGlobal && hasQuery && pwOk && configOk);
@@ -1058,6 +1081,13 @@
         return `PSE-${hex}`;
     }
 
+    function normalizeId(val) {
+        const s = String(val).trim();
+        // Strip leading zeros to handle numeric/text format differences in Excel
+        // e.g. INSZ "0190010112345" stored as number becomes 190010112345
+        return s.replace(/^0+(?=\d)/, '');
+    }
+
     // =========================================================================
     // Excel helpers
     // =========================================================================
@@ -1069,6 +1099,7 @@
                     const wb = XLSX.read(e.target.result, { type: "array", cellDates: true });
                     const sheet = wb.Sheets[wb.SheetNames[0]];
                     const data = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+                    const sheetCount = wb.SheetNames.length;
                     // Trim column names
                     if (data.length > 0) {
                         const trimmed = data.map(row => {
@@ -1078,9 +1109,9 @@
                             }
                             return newRow;
                         });
-                        resolve(trimmed);
+                        resolve({ data: trimmed, sheetCount });
                     } else {
-                        resolve(data);
+                        resolve({ data, sheetCount });
                     }
                 } catch (err) {
                     reject(err);
@@ -1129,17 +1160,21 @@
             let reusedCount = 0;
             if (previousMappingRecords) {
                 for (const rec of previousMappingRecords) {
-                    previousMap[rec.origineel_id] = rec.pseudoniem;
+                    previousMap[normalizeId(rec.origineel_id)] = rec.pseudoniem;
                 }
                 log(`Vorige mapping geladen: ${Object.keys(previousMap).length} bestaande pseudoniemen beschikbaar.`, "info");
             }
-            const uniqueIds = [...new Set(globalData.map(r => String(r[gc.idColumn])))];
+            const usedPseudonyms = new Set(Object.values(previousMap));
+            const uniqueIds = [...new Set(globalData.map(r => normalizeId(r[gc.idColumn])))];
             for (const id of uniqueIds) {
                 if (previousMap[id]) {
                     mapping[id] = previousMap[id];
                     reusedCount++;
                 } else {
-                    mapping[id] = generatePseudonym();
+                    let pseudonym;
+                    do { pseudonym = generatePseudonym(); } while (usedPseudonyms.has(pseudonym));
+                    usedPseudonyms.add(pseudonym);
+                    mapping[id] = pseudonym;
                 }
             }
             if (previousMappingRecords) {
@@ -1155,10 +1190,10 @@
                 .map(([col]) => col);
 
             // Build mapping records from current global data
-            const currentIds = new Set(globalData.map(r => String(r[gc.idColumn])));
+            const currentIds = new Set(globalData.map(r => normalizeId(r[gc.idColumn])));
             const mappingRecords = globalData.map(row => {
                 const record = {
-                    pseudoniem: mapping[String(row[gc.idColumn])],
+                    pseudoniem: mapping[normalizeId(row[gc.idColumn])],
                     origineel_id: String(row[gc.idColumn]),
                 };
                 for (const col of piiColumns) {
@@ -1171,7 +1206,7 @@
             if (previousMappingRecords) {
                 let keptCount = 0;
                 for (const oldRec of previousMappingRecords) {
-                    if (!currentIds.has(oldRec.origineel_id)) {
+                    if (!currentIds.has(normalizeId(oldRec.origineel_id))) {
                         mappingRecords.push(oldRec);
                         keptCount++;
                     }
@@ -1198,7 +1233,7 @@
                 .map(([col]) => col);
 
             const pseudoGlobalRows = globalData.map(row => {
-                const record = { Pseudoniem_ID: mapping[String(row[gc.idColumn])] };
+                const record = { Pseudoniem_ID: mapping[normalizeId(row[gc.idColumn])] };
                 for (const col of includeColumns) {
                     record[col] = row[col];
                 }
@@ -1229,7 +1264,7 @@
                 const pseudoRows = [];
                 let skipped = 0;
                 for (const row of queryData) {
-                    const origId = String(row[qc.idColumn]);
+                    const origId = normalizeId(row[qc.idColumn]);
                     if (mapping[origId]) {
                         const record = { Pseudoniem_ID: mapping[origId] };
                         for (const col of qc.headers) {
@@ -1286,7 +1321,7 @@
         sendFiles.innerHTML = sends.map((f, i) => `
             <div class="download-item send">
                 <div>
-                    <div class="label">${f.name}</div>
+                    <div class="label">${esc(f.name)}</div>
                     <div class="sublabel">Gepseudonimiseerd &mdash; veilig om te versturen</div>
                 </div>
                 <button class="btn-sm btn-green" onclick="downloadFile('send', ${i})">Download</button>
@@ -1296,7 +1331,7 @@
         keepFiles.innerHTML = keeps.map((f, i) => `
             <div class="download-item keep">
                 <div>
-                    <div class="label">${f.name}</div>
+                    <div class="label">${esc(f.name)}</div>
                     <div class="sublabel">Versleuteld &mdash; alleen voor uzelf bewaren</div>
                 </div>
                 <button class="btn-sm btn-amber" onclick="downloadFile('keep', ${i})">Download</button>
@@ -1318,7 +1353,7 @@
         a.href = url;
         a.download = filename;
         a.click();
-        URL.revokeObjectURL(url);
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
     }
 
     // Download all send files as a single zip
