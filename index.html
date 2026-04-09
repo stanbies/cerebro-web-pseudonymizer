@@ -510,6 +510,105 @@
             margin-top: 2rem;
             padding-bottom: 1rem;
         }
+
+        /* Help button & modal */
+        .help-btn {
+            position: fixed;
+            top: 1rem;
+            right: 1rem;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: #16213e;
+            color: #fff;
+            border: none;
+            font-size: 1.1rem;
+            font-weight: 700;
+            cursor: pointer;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+            transition: background 0.2s;
+        }
+
+        .help-btn:hover { background: #1e3a5f; }
+
+        .help-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 200;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .help-overlay.active { display: flex; }
+
+        .help-modal {
+            background: #fff;
+            border-radius: 12px;
+            padding: 2rem;
+            max-width: 600px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+            position: relative;
+        }
+
+        .help-modal h3 {
+            font-size: 1.15rem;
+            margin-bottom: 1rem;
+            color: #16213e;
+        }
+
+        .help-modal h4 {
+            font-size: 0.92rem;
+            font-weight: 600;
+            color: #16213e;
+            margin: 1rem 0 0.4rem 0;
+        }
+
+        .help-modal p, .help-modal li {
+            font-size: 0.87rem;
+            line-height: 1.65;
+            color: #334155;
+        }
+
+        .help-modal ol, .help-modal ul {
+            padding-left: 1.25rem;
+            margin: 0.4rem 0 0.75rem 0;
+        }
+
+        .help-modal li { margin-bottom: 0.35rem; }
+
+        .help-modal .close-help {
+            position: absolute;
+            top: 0.75rem;
+            right: 0.75rem;
+            background: none;
+            border: none;
+            font-size: 1.4rem;
+            color: #94a3b8;
+            cursor: pointer;
+            line-height: 1;
+        }
+
+        .help-modal .close-help:hover { color: #1e293b; }
+
+        .help-modal .help-tag {
+            display: inline-block;
+            font-size: 0.75rem;
+            padding: 0.1rem 0.45rem;
+            border-radius: 99px;
+            font-weight: 600;
+        }
+
+        .help-tag-green { background: #dcfce7; color: #166534; }
+        .help-tag-amber { background: #fef9c3; color: #854d0e; }
     </style>
 </head>
 <body>
@@ -647,7 +746,93 @@
         </footer>
     </div>
 
+    <button class="help-btn" id="helpBtn" title="Hoe werkt het?">?</button>
+    <div class="help-overlay" id="helpOverlay">
+        <div class="help-modal">
+            <button class="close-help" id="helpClose">&times;</button>
+            <h3>Hoe werkt de pseudonimisatie?</h3>
+            <p>
+                Deze tool vervangt persoonlijke gegevens door willekeurige codes (pseudoniemen),
+                zodat de data veilig gedeeld kan worden met Cerebro voor de diabetes audit.
+                <strong>Alle verwerking gebeurt volledig in uw browser</strong> &mdash; er wordt niets
+                naar een server verstuurd.
+            </p>
+
+            <h4>Stap 1 &mdash; Bestanden uploaden</h4>
+            <p>
+                Upload uw Excel bestanden. Het bestand met de naam <strong>global</strong> bevat de
+                patiëntenlijst met persoonlijke gegevens. Alle andere bestanden zijn
+                <strong>query bestanden</strong> (bv. A1C, BMI, BP, ...) met meetresultaten.
+            </p>
+            <p>
+                Optioneel kunt u een eerder mapping bestand (.bin) uploaden. Zo behoudt u dezelfde
+                pseudoniemen als bij een vorige audit &mdash; handig voor het opvolgen van patiënten over tijd.
+            </p>
+
+            <h4>Stap 2 &mdash; Kolommen configureren</h4>
+            <p>De tool detecteert automatisch welke kolom de patiënt-ID bevat (bv. INSZ of rijksregisternummer).
+                Per kolom in het globaal bestand kiest u een rol:</p>
+            <ul>
+                <li><strong>PII (mapping)</strong> &mdash; Persoonlijk identificeerbare informatie (naam, adres, ...).
+                    Wordt bewaard in het versleuteld mapping bestand, maar <em>niet</em> meegestuurd naar Cerebro.</li>
+                <li><strong>Opnemen</strong> &mdash; Niet-gevoelige data (bv. geboortejaar, geslacht).
+                    Wordt opgenomen in het gepseudonimiseerd bestand.</li>
+                <li><strong>Uitsluiten</strong> &mdash; Wordt volledig weggelaten uit alle uitvoer.</li>
+            </ul>
+
+            <h4>Stap 3 &mdash; Wachtwoord</h4>
+            <p>
+                Kies een sterk wachtwoord (minimaal 8 tekens). Het mapping bestand wordt hiermee versleuteld
+                met AES-256-GCM encryptie. <strong>Zonder dit wachtwoord is het onmogelijk om de originele
+                gegevens te herstellen.</strong>
+            </p>
+
+            <h4>Stap 4 &mdash; Verwerking</h4>
+            <p>De tool voert de volgende stappen uit:</p>
+            <ol>
+                <li>Elke unieke patiënt-ID krijgt een willekeurig pseudoniem (bv. PSE-3A7F0BC12E4D).</li>
+                <li>Er wordt een <strong>mapping bestand</strong> aangemaakt met de koppeling
+                    pseudoniem &harr; originele ID + PII-kolommen. Dit wordt versleuteld.</li>
+                <li>Het globaal bestand wordt omgezet: de ID wordt vervangen door het pseudoniem,
+                    PII-kolommen worden verwijderd, alleen "opnemen"-kolommen blijven.</li>
+                <li>In elk query bestand wordt de patiënt-ID opgezocht en vervangen door het
+                    bijbehorende pseudoniem. Alle overige kolommen blijven behouden.</li>
+            </ol>
+
+            <h4>Stap 5 &mdash; Resultaten</h4>
+            <p>U krijgt twee soorten bestanden:</p>
+            <ul>
+                <li><span class="help-tag help-tag-green">Versturen</span> &mdash;
+                    Gepseudonimiseerde bestanden. Deze bevatten geen persoonlijke gegevens en
+                    zijn veilig om naar Cerebro te versturen.</li>
+                <li><span class="help-tag help-tag-amber">Zelf bewaren</span> &mdash;
+                    Het versleuteld mapping bestand (.bin). Bewaar dit veilig samen met uw wachtwoord.
+                    U heeft dit nodig om in de toekomst de koppeling te herstellen of pseudoniemen
+                    te hergebruiken bij een volgende audit.</li>
+            </ul>
+
+            <h4>Ontsleuteling</h4>
+            <p>
+                Onderaan de pagina kunt u op elk moment een eerder mapping bestand ontsleutelen
+                met het bijbehorende wachtwoord. Het resultaat wordt geëxporteerd als Excel bestand.
+            </p>
+        </div>
+    </div>
+
     <script>
+    // =========================================================================
+    // Help modal
+    // =========================================================================
+    document.getElementById("helpBtn").addEventListener("click", () => {
+        document.getElementById("helpOverlay").classList.add("active");
+    });
+    document.getElementById("helpClose").addEventListener("click", () => {
+        document.getElementById("helpOverlay").classList.remove("active");
+    });
+    document.getElementById("helpOverlay").addEventListener("click", (e) => {
+        if (e.target === e.currentTarget) e.currentTarget.classList.remove("active");
+    });
+
     // =========================================================================
     // Configuration
     // =========================================================================
