@@ -346,6 +346,44 @@
             margin-top: 0.5rem;
         }
 
+        /* Scenario toggle */
+        .scenario-toggle {
+            display: flex;
+            gap: 0.4rem;
+            background: #eef2f7;
+            border-radius: 10px;
+            padding: 0.3rem;
+            margin-bottom: 1.25rem;
+        }
+
+        .scenario-toggle button {
+            flex: 1;
+            border: none;
+            background: transparent;
+            border-radius: 7px;
+            padding: 0.55rem 0.6rem;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #64748b;
+            cursor: pointer;
+            transition: all 0.15s;
+            line-height: 1.3;
+        }
+
+        .scenario-toggle button small {
+            display: block;
+            font-size: 0.72rem;
+            font-weight: 500;
+            opacity: 0.8;
+            margin-top: 0.1rem;
+        }
+
+        .scenario-toggle button.active {
+            background: #16213e;
+            color: #fff;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+        }
+
         /* Privacy banner */
         .privacy-banner {
             background: #f0fdf4;
@@ -618,6 +656,17 @@
             <p>Diabetes audit data veilig pseudonimiseren</p>
         </header>
 
+        <div class="scenario-toggle" id="scenarioToggle">
+            <button type="button" data-scenario="A" class="active">
+                Meetwaarden
+                <small>INSZ + code per bestand</small>
+            </button>
+            <button type="button" data-scenario="B">
+                Aanwezigheidslijsten
+                <small>alleen INSZ per bestand</small>
+            </button>
+        </div>
+
         <div class="privacy-banner">
             Alle verwerking gebeurt lokaal in uw browser. Er worden geen gegevens naar een server verzonden.
         </div>
@@ -625,6 +674,7 @@
         <!-- Step 1: Upload -->
         <div class="card">
             <h2><span class="step-number">1</span> Excel bestanden uploaden</h2>
+            <p class="config-note" id="uploadHint" style="margin-top:0;margin-bottom:0.75rem;"></p>
             <div class="drop-zone" id="dropZone">
                 <p>Sleep uw Excel bestanden hierheen<br>of <span class="browse">klik om te bladeren</span></p>
                 <input type="file" id="fileInput" multiple accept=".xlsx,.xls,.xlsm,.xlsb">
@@ -758,11 +808,26 @@
                 naar een server verstuurd.
             </p>
 
+            <h4>Twee scenario's</h4>
+            <p>Bovenaan kiest u het invoerformaat:</p>
+            <ul>
+                <li><strong>Meetwaarden</strong> &mdash; elk querybestand heeft twee kolommen:
+                    <em>INSZ</em> + een <em>code</em> (Domein). De patiëntenlijst heet <strong>global</strong>.</li>
+                <li><strong>Aanwezigheidslijsten</strong> &mdash; elk bestand heeft alleen een
+                    <em>INSZ</em>-kolom (de patiënten die deze meting kregen). De patiëntenlijst is het
+                    auditbestand <strong>Audit diabetes 40+</strong>. De code wordt automatisch afgeleid uit
+                    de bestandsnaam (bv. HbA1c &rarr; A1C, Albumine &rarr; ALB), zodat de uitvoer identiek is
+                    aan het scenario "Meetwaarden".</li>
+            </ul>
+
             <h4>Stap 1 &mdash; Bestanden uploaden</h4>
             <p>
-                Upload uw Excel bestanden. Het bestand met de naam <strong>global</strong> bevat de
-                patiëntenlijst met persoonlijke gegevens. Alle andere bestanden zijn
-                <strong>query bestanden</strong> (bv. A1C, BMI, BP, ...) met meetresultaten.
+                Upload uw Excel bestanden. In het scenario "Meetwaarden" bevat het bestand met de naam
+                <strong>global</strong> de patiëntenlijst; alle andere bestanden zijn
+                <strong>query bestanden</strong> (bv. A1C, BMI, BP, ...) met meetresultaten. In het scenario
+                "Aanwezigheidslijsten" is <strong>Audit diabetes 40+</strong> de patiëntenlijst en zijn de
+                overige bestanden aanwezigheidslijsten (Albumine, BD, BMI, Buikomtrek, GFR, HbA1c, Influenza,
+                LDL, Roken, Voetonderzoek).
             </p>
             <p>
                 Optioneel kunt u een eerder mapping bestand (.bin) uploaden. Zo behoudt u dezelfde
@@ -838,10 +903,21 @@
     // =========================================================================
     const GLOBAL_FILE_NAME = "global";
 
+    // Scenario B (presence lists): the roster file and the measurement-file → domain-code map.
+    // The domain code both fills the synthesized "Domein" column and names the output file
+    // (pseudonymized_<CODE>.xlsx), so the output is identical in shape to scenario A.
+    const AUDIT_ROSTER_PREFIX = "audit diabetes 40"; // lowercased filename stem match
+    const DOMAIN_MAP = {
+        albumine: "ALB", bd: "BP", bmi: "BMI", buikomtrek: "WC", gfr: "GFR",
+        hba1c: "A1C", influenza: "FLU", ldl: "LDL", roken: "SMK", voetonderzoek: "FOOT",
+    };
+    const DOMAIN_FILE_NAMES = "Albumine, BD, BMI, Buikomtrek, GFR, HbA1c, Influenza, LDL, Roken, Voetonderzoek";
+
     // =========================================================================
     // State
     // =========================================================================
-    let uploadedFiles = []; // { file: File, name: string, type: 'global'|'query' }
+    let currentScenario = "A"; // "A" = INSZ + code, "B" = presence lists (INSZ only)
+    let uploadedFiles = []; // { file: File, name: string, type: 'global'|'query', outputStem?: string, domainCode?: string }
     let outputFiles = [];   // { name: string, blob: Blob, category: 'send'|'keep' }
     let previousMappingRecords = null; // decrypted array from previous mapping
 
@@ -873,6 +949,47 @@
         addFiles(e.dataTransfer.files).catch(err => console.error("File upload error:", err));
     });
     fileInput.addEventListener("change", async () => { await addFiles(fileInput.files); fileInput.value = ""; });
+
+    // =========================================================================
+    // Scenario toggle
+    // =========================================================================
+    const scenarioToggle = document.getElementById("scenarioToggle");
+    const uploadHint = document.getElementById("uploadHint");
+
+    function updateUploadHint() {
+        if (currentScenario === "B") {
+            uploadHint.innerHTML = `Upload het auditbestand (<strong>Audit diabetes 40+</strong>) als patiëntenlijst ` +
+                `en de aanwezigheidslijsten met één INSZ-kolom: ${esc(DOMAIN_FILE_NAMES)}.`;
+        } else {
+            uploadHint.innerHTML = `Upload het <strong>global</strong> bestand (patiëntenlijst) en de ` +
+                `querybestanden met meetwaarden (INSZ + code).`;
+        }
+        // Checklist labels
+        document.getElementById("checkGlobal").textContent = currentScenario === "B"
+            ? "Auditbestand (patiëntenlijst) geüpload" : "Globaal bestand geüpload";
+        document.getElementById("checkQuery").textContent = currentScenario === "B"
+            ? "Aanwezigheidslijst(en) geüpload" : "Query bestand geüpload";
+    }
+
+    function setScenario(scenario) {
+        if (scenario === currentScenario) return;
+        currentScenario = scenario;
+        [...scenarioToggle.querySelectorAll("button")].forEach(b =>
+            b.classList.toggle("active", b.dataset.scenario === scenario));
+        // Reset uploaded files so the two input formats never get mixed.
+        uploadedFiles = [];
+        updateUploadHint();
+        renderFileList();
+        renderConfigPanels();
+        validateForm();
+    }
+
+    scenarioToggle.addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-scenario]");
+        if (btn) setScenario(btn.dataset.scenario);
+    });
+
+    updateUploadHint();
 
     // =========================================================================
     // Previous mapping upload
@@ -994,18 +1111,24 @@
     // =========================================================================
     // Config panel rendering
     // =========================================================================
+    // In scenario B the measurement files need no configuration (INSZ + synthesized Domein),
+    // so only the roster gets a config panel.
+    function fileHasConfigPanel(f) {
+        return f.config && !(currentScenario === "B" && f.type === "query");
+    }
+
     function renderConfigPanels() {
         const container = document.getElementById("configPanels");
         const configCard = document.getElementById("configCard");
 
-        if (uploadedFiles.length === 0 || !uploadedFiles.some(f => f.config)) {
+        if (uploadedFiles.length === 0 || !uploadedFiles.some(fileHasConfigPanel)) {
             configCard.classList.remove("active");
             return;
         }
         configCard.classList.add("active");
 
         container.innerHTML = uploadedFiles.map((f, i) => {
-            if (!f.config) return "";
+            if (!fileHasConfigPanel(f)) return "";
             const { headers, sampleRows, idColumn, columnRoles } = f.config;
             if (headers.length === 0) return `<div class="config-panel"><em>Bestand is leeg</em></div>`;
 
@@ -1093,33 +1216,85 @@
             if (uploadedFiles.some(f => f.name.toLowerCase() === file.name.toLowerCase())) continue;
 
             const stem = file.name.substring(0, file.name.lastIndexOf('.')).toLowerCase();
-            const type = stem === GLOBAL_FILE_NAME ? "global" : "query";
 
-            if (type === "global" && uploadedFiles.some(f => f.type === "global")) {
-                alert("Er is al een globaal bestand geüpload. Verwijder het bestaande globale bestand eerst.");
-                continue;
+            if (currentScenario === "B") {
+                await addFileScenarioB(file, stem);
+            } else {
+                await addFileScenarioA(file, stem);
             }
-
-            const { data: parsedData, sheetCount } = await readExcel(file);
-            const headers = parsedData.length > 0 ? Object.keys(parsedData[0]) : [];
-            const sampleRows = parsedData.slice(0, 3);
-            const defaults = detectDefaults(headers, type);
-
-            uploadedFiles.push({
-                file, name: file.name, type,
-                parsedData,
-                sheetWarning: sheetCount > 1 ? `Alleen het eerste blad wordt gebruikt (${sheetCount} bladen gevonden).` : null,
-                config: {
-                    headers,
-                    sampleRows,
-                    idColumn: defaults.idColumn,
-                    columnRoles: defaults.columnRoles,
-                },
-            });
         }
         renderFileList();
         renderConfigPanels();
         validateForm();
+    }
+
+    // Scenario A: global file is named "global"; every other file is a query (INSZ + columns).
+    async function addFileScenarioA(file, stem) {
+        const type = stem === GLOBAL_FILE_NAME ? "global" : "query";
+
+        if (type === "global" && uploadedFiles.some(f => f.type === "global")) {
+            alert("Er is al een globaal bestand geüpload. Verwijder het bestaande globale bestand eerst.");
+            return;
+        }
+
+        const { data: parsedData, sheetCount } = await readExcel(file);
+        const headers = parsedData.length > 0 ? Object.keys(parsedData[0]) : [];
+        const sampleRows = parsedData.slice(0, 3);
+        const defaults = detectDefaults(headers, type);
+
+        uploadedFiles.push({
+            file, name: file.name, type,
+            parsedData,
+            sheetWarning: sheetCount > 1 ? `Alleen het eerste blad wordt gebruikt (${sheetCount} bladen gevonden).` : null,
+            config: { headers, sampleRows, idColumn: defaults.idColumn, columnRoles: defaults.columnRoles },
+        });
+    }
+
+    // Scenario B: roster = "Audit diabetes 40+" (header auto-detected); measurement files hold a
+    // single INSZ column and are matched to a domain code by filename. The missing "Domein" column
+    // is synthesized so the pipeline yields the same output as scenario A.
+    async function addFileScenarioB(file, stem) {
+        if (stem.startsWith(AUDIT_ROSTER_PREFIX)) {
+            if (uploadedFiles.some(f => f.type === "global")) {
+                alert("Er is al een auditbestand (patiëntenlijst) geüpload. Verwijder het bestaande eerst.");
+                return;
+            }
+            const { data: parsedData, sheetCount } = await readExcel(file, { detectHeader: true });
+            const headers = parsedData.length > 0 ? Object.keys(parsedData[0]) : [];
+            const sampleRows = parsedData.slice(0, 3);
+            const defaults = detectDefaults(headers, "global");
+            uploadedFiles.push({
+                file, name: file.name, type: "global",
+                parsedData,
+                sheetWarning: sheetCount > 1 ? `Alleen het eerste blad wordt gebruikt (${sheetCount} bladen gevonden).` : null,
+                config: { headers, sampleRows, idColumn: defaults.idColumn, columnRoles: defaults.columnRoles },
+            });
+            return;
+        }
+
+        const code = DOMAIN_MAP[stem];
+        if (!code) {
+            alert(`Onbekend bestand: "${file.name}".\nVerwacht: het auditbestand (Audit diabetes 40+) of een aanwezigheidslijst: ${DOMAIN_FILE_NAMES}.`);
+            return;
+        }
+
+        const { data, sheetCount } = await readExcel(file);
+        const hdrs = data.length > 0 ? Object.keys(data[0]) : [];
+        const inszCol = hdrs.find(h => /insz/i.test(h)) || hdrs[0];
+        const parsedData = data.map(r => ({ INSZ: r[inszCol], Domein: code }));
+        // Recover a header-less single-column file (the lone "header" is actually an INSZ value).
+        if (inszCol && /^\d{6,}$/.test(String(inszCol).trim())) {
+            parsedData.unshift({ INSZ: inszCol, Domein: code });
+        }
+
+        uploadedFiles.push({
+            file, name: file.name, type: "query",
+            parsedData,
+            outputStem: code,
+            domainCode: code,
+            sheetWarning: sheetCount > 1 ? `Alleen het eerste blad wordt gebruikt (${sheetCount} bladen gevonden).` : null,
+            config: { headers: ["INSZ", "Domein"], sampleRows: parsedData.slice(0, 3), idColumn: "INSZ", columnRoles: {} },
+        });
     }
 
     function removeFile(index) {
@@ -1130,16 +1305,21 @@
     }
 
     function renderFileList() {
-        fileList.innerHTML = uploadedFiles.map((f, i) => `
+        fileList.innerHTML = uploadedFiles.map((f, i) => {
+            const tagLabel = f.type === "global"
+                ? (currentScenario === "B" ? "patiëntenlijst" : "global")
+                : (f.domainCode ? `Domein: ${esc(f.domainCode)}` : "query");
+            return `
             <div class="file-item">
                 <span class="name">${esc(f.name)}</span>
                 <span>
-                    <span class="tag ${f.type === 'global' ? 'tag-global' : 'tag-query'}">${f.type}</span>
+                    <span class="tag ${f.type === 'global' ? 'tag-global' : 'tag-query'}">${tagLabel}</span>
                     <button class="remove" onclick="removeFile(${i})">&times;</button>
                 </span>
             </div>
             ${f.sheetWarning ? `<div style="font-size:0.78rem;color:#d97706;padding:0 0.75rem 0.25rem;">${esc(f.sheetWarning)}</div>` : ''}
-        `).join("");
+        `;
+        }).join("");
     }
 
     // =========================================================================
@@ -1276,14 +1456,26 @@
     // =========================================================================
     // Excel helpers
     // =========================================================================
-    function readExcel(file) {
+    // Find the 0-based index of the first row that contains an "INSZ" cell.
+    // Used for the audit roster, whose header sits on row 2 (row 1 is an empty title band).
+    function findHeaderRow(sheet) {
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+        for (let i = 0; i < rows.length; i++) {
+            if (rows[i].some(cell => /^insz$/i.test(String(cell).trim()))) return i;
+        }
+        return 0; // fallback: assume header on the first row
+    }
+
+    function readExcel(file, opts = {}) {
         return new Promise((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = (e) => {
                 try {
                     const wb = XLSX.read(e.target.result, { type: "array", cellDates: true });
                     const sheet = wb.Sheets[wb.SheetNames[0]];
-                    const data = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+                    const jsonOpts = { defval: "" };
+                    if (opts.detectHeader) jsonOpts.range = findHeaderRow(sheet);
+                    const data = XLSX.utils.sheet_to_json(sheet, jsonOpts);
                     const sheetCount = wb.SheetNames.length;
                     // Trim column names
                     if (data.length > 0) {
@@ -1468,7 +1660,7 @@
                 }
 
                 if (pseudoRows.length > 0) {
-                    const stem = entry.name.substring(0, entry.name.lastIndexOf('.'));
+                    const stem = entry.outputStem || entry.name.substring(0, entry.name.lastIndexOf('.'));
                     outputFiles.push({
                         name: `pseudonymized_${stem}.xlsx`,
                         blob: makeExcelBlob(pseudoRows),

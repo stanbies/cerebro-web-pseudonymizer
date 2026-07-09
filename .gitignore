@@ -1,2 +1,6 @@
 .DS_Store
 Thumbs.db
+
+# Test data (may contain sensitive/patient data — never commit)
+test-data/
+test-data-elisa/
