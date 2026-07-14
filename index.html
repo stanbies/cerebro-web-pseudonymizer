@@ -1463,6 +1463,20 @@
         validateForm();
     }
 
+    // Build a "full columns" entry (a global/patient list, or a scenario-A query): reads the sheet,
+    // auto-detects the ID column and column roles. Shared by scenario A and the scenario-B roster.
+    async function buildColumnEntry(file, type, opts = {}) {
+        const { data: parsedData, sheetCount } = await readExcel(file, opts);
+        const headers = parsedData.length > 0 ? Object.keys(parsedData[0]) : [];
+        const defaults = detectDefaults(headers, type);
+        return {
+            file, name: file.name, type,
+            parsedData,
+            sheetWarning: sheetCount > 1 ? `Alleen het eerste blad wordt gebruikt (${sheetCount} bladen gevonden).` : null,
+            config: { headers, sampleRows: parsedData.slice(0, 3), idColumn: defaults.idColumn, columnRoles: defaults.columnRoles },
+        };
+    }
+
     // Scenario A: global file is named "global"; every other file is a query (INSZ + columns).
     async function addFileScenarioA(file, stem) {
         const type = stem === GLOBAL_FILE_NAME ? "global" : "query";
@@ -1472,17 +1486,7 @@
             return;
         }
 
-        const { data: parsedData, sheetCount } = await readExcel(file);
-        const headers = parsedData.length > 0 ? Object.keys(parsedData[0]) : [];
-        const sampleRows = parsedData.slice(0, 3);
-        const defaults = detectDefaults(headers, type);
-
-        uploadedFiles.push({
-            file, name: file.name, type,
-            parsedData,
-            sheetWarning: sheetCount > 1 ? `Alleen het eerste blad wordt gebruikt (${sheetCount} bladen gevonden).` : null,
-            config: { headers, sampleRows, idColumn: defaults.idColumn, columnRoles: defaults.columnRoles },
-        });
+        uploadedFiles.push(await buildColumnEntry(file, type));
     }
 
     // (Re)apply a domain code to a scenario-B query file: fill the synthesized "Domein" column
@@ -1496,26 +1500,22 @@
     }
 
     // Build a scenario-B patient-list ("global") entry: header auto-detected, all columns kept.
-    async function buildGlobalEntry(file) {
-        const { data: parsedData, sheetCount } = await readExcel(file, { detectHeader: true });
-        const headers = parsedData.length > 0 ? Object.keys(parsedData[0]) : [];
-        const defaults = detectDefaults(headers, "global");
-        return {
-            file, name: file.name, type: "global",
-            parsedData,
-            sheetWarning: sheetCount > 1 ? `Alleen het eerste blad wordt gebruikt (${sheetCount} bladen gevonden).` : null,
-            config: { headers, sampleRows: parsedData.slice(0, 3), idColumn: defaults.idColumn, columnRoles: defaults.columnRoles },
-        };
+    function buildGlobalEntry(file) {
+        return buildColumnEntry(file, "global", { detectHeader: true });
     }
 
     // Build a scenario-B presence-list ("query") entry: single INSZ column + synthesized Domein.
+    // Header detection is on so a demoted roster (with preamble rows above the header) still finds
+    // its real INSZ column; for a plain single-column list findHeaderRow falls back to row 0.
     async function buildQueryEntry(file, code) {
-        const { data, sheetCount } = await readExcel(file);
+        const { data, sheetCount } = await readExcel(file, { detectHeader: true });
         const hdrs = data.length > 0 ? Object.keys(data[0]) : [];
         const inszCol = hdrs.find(h => /insz/i.test(h)) || hdrs[0];
         const rawInsz = data.map(r => r[inszCol]);
         // Recover a header-less single-column file (the lone "header" is actually an INSZ value).
-        if (inszCol && /^\d{6,}$/.test(String(inszCol).trim())) {
+        // Restricted to single-column files so a multi-column sheet whose first header merely looks
+        // numeric doesn't get a phantom data row.
+        if (hdrs.length === 1 && inszCol && /^\d{6,}$/.test(String(inszCol).trim())) {
             rawInsz.unshift(inszCol);
         }
         const entry = {
@@ -1614,23 +1614,41 @@
         }
     }
 
+    const ANOTHER_ROSTER_MSG = "Er is al een patiëntenlijst gekozen. Verwijder die eerst of kies een ander bestand.";
+
     // Called from the per-file dropdown (Scenario B). `value` is ROSTER_OPTION (patient list),
     // a domain code, or "" (unassigned). Switching to/from the patient list re-reads the file,
     // because the two roles parse it differently (full columns vs. a single INSZ column).
+    // The build steps are async, so after each await we re-find the entry by identity (the list may
+    // have been spliced by removeFile) and re-check the single-patient-list invariant (a concurrent
+    // handler may have created one) before committing the rebuilt entry.
     async function assignDomainByIndex(index, value) {
         const entry = uploadedFiles[index];
         if (!entry) return;
         try {
             if (value === ROSTER_OPTION) {
-                if (uploadedFiles.some((f, i) => f.type === "global" && i !== index)) {
-                    alert("Er is al een patiëntenlijst gekozen. Verwijder die eerst of kies een ander bestand.");
+                if (uploadedFiles.some(f => f !== entry && f.type === "global")) {
+                    alert(ANOTHER_ROSTER_MSG);
                     renderFileList(); // revert the dropdown to its previous value
                     return;
                 }
-                uploadedFiles[index] = await buildGlobalEntry(entry.file);
+                const built = await buildGlobalEntry(entry.file);
+                const cur = uploadedFiles.indexOf(entry);
+                if (cur === -1) return; // the file was removed while it was being read
+                if (uploadedFiles.some(f => f !== entry && f.type === "global")) {
+                    alert(ANOTHER_ROSTER_MSG); // another file became the patient list during the read
+                    renderFileList();
+                    return;
+                }
+                uploadedFiles[cur] = built;
             } else if (entry.type === "global") {
-                // Demote the patient list back to a presence list with the chosen (or no) code.
-                uploadedFiles[index] = await buildQueryEntry(entry.file, value || null);
+                // Ignore the "— kies —" placeholder on the patient list: selecting it must not
+                // silently discard the roster's columns/config. Require an explicit domain code.
+                if (!value) { renderFileList(); return; }
+                const built = await buildQueryEntry(entry.file, value);
+                const cur = uploadedFiles.indexOf(entry);
+                if (cur === -1) return;
+                uploadedFiles[cur] = built;
             } else {
                 applyDomainCode(entry, value || null);
             }
