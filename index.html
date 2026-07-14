@@ -573,6 +573,103 @@
 
         .help-btn:hover { background: #1e3a5f; }
 
+        /* Settings button sits just left of the help button. */
+        .settings-btn { right: 3.75rem; font-size: 1.15rem; }
+
+        /* Per-file domain dropdown (Scenario B). */
+        .domain-select {
+            font-size: 0.8rem;
+            padding: 0.2rem 0.4rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            background: #fff;
+            color: #16213e;
+            cursor: pointer;
+        }
+        .domain-select-missing {
+            border-color: #d97706;
+            background: #fffbeb;
+            color: #92400e;
+        }
+        .domain-hint {
+            font-size: 0.8rem;
+            color: #92400e;
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            border-radius: 8px;
+            padding: 0.5rem 0.7rem;
+            margin-top: 0.5rem;
+        }
+
+        /* Settings modal rows. */
+        .settings-input {
+            width: 100%;
+            padding: 0.4rem 0.6rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            margin-top: 0.25rem;
+            box-sizing: border-box;
+        }
+        .settings-rows-head, .settings-row {
+            display: grid;
+            grid-template-columns: 1fr 100px 32px;
+            gap: 0.5rem;
+            align-items: center;
+        }
+        .settings-rows-head {
+            font-size: 0.75rem;
+            color: #64748b;
+            font-weight: 600;
+            margin: 0.5rem 0 0.35rem;
+        }
+        .settings-row { margin-bottom: 0.4rem; }
+        .settings-row input {
+            padding: 0.35rem 0.5rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            box-sizing: border-box;
+        }
+        .settings-row .remove-row {
+            background: none;
+            border: none;
+            color: #94a3b8;
+            font-size: 1.2rem;
+            cursor: pointer;
+            line-height: 1;
+        }
+        .settings-row .remove-row:hover { color: #dc2626; }
+        .settings-add {
+            background: none;
+            border: 1px dashed #cbd5e1;
+            border-radius: 6px;
+            color: #475569;
+            font-size: 0.8rem;
+            padding: 0.35rem 0.7rem;
+            cursor: pointer;
+            margin-top: 0.25rem;
+        }
+        .settings-add:hover { border-color: #94a3b8; color: #1e293b; }
+        .settings-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 0.6rem;
+            margin-top: 1.5rem;
+        }
+        .settings-reset, .settings-save {
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            border: none;
+        }
+        .settings-reset { background: #f1f5f9; color: #475569; }
+        .settings-reset:hover { background: #e2e8f0; }
+        .settings-save { background: #16213e; color: #fff; }
+        .settings-save:hover { background: #1e3a5f; }
+
         .help-overlay {
             display: none;
             position: fixed;
@@ -797,6 +894,36 @@
     </div>
 
     <button class="help-btn" id="helpBtn" title="Hoe werkt het?">?</button>
+    <button class="help-btn settings-btn" id="settingsBtn" title="Instellingen (bestandsnamen &rarr; domeincodes)" style="display:none;">&#9881;</button>
+
+    <!-- Settings modal: edit the Scenario-B filename → domain-code mappings (session only). -->
+    <div class="help-overlay" id="settingsOverlay">
+        <div class="help-modal">
+            <button class="close-help" id="settingsClose">&times;</button>
+            <h3>Instellingen &mdash; Aanwezigheidslijsten</h3>
+            <p>
+                Koppel de <strong>bestandsnaam</strong> (zonder extensie) aan een <strong>domeincode</strong>.
+                De code vult de "Domein"-kolom en bepaalt de naam van het uitvoerbestand. De naam wordt
+                exact (hoofdletterongevoelig) vergeleken. Wijzigingen gelden voor deze sessie en worden
+                bij het herladen van de pagina teruggezet.
+            </p>
+            <label class="config-label">Patiëntenlijst herkennen aan bestandsnaam die begint met</label>
+            <input type="text" id="rosterPrefixInput" class="settings-input" placeholder="audit diabetes 40">
+
+            <label class="config-label" style="margin-top:1rem;">Bestandsnaam &rarr; domeincode</label>
+            <div class="settings-rows-head">
+                <span>Bestandsnaam</span><span>Code</span><span></span>
+            </div>
+            <div id="domainMapRows"></div>
+            <button type="button" class="settings-add" id="addDomainRow">+ rij toevoegen</button>
+
+            <div class="settings-actions">
+                <button type="button" class="settings-reset" id="resetSettings">Herstel standaard</button>
+                <button type="button" class="settings-save" id="saveSettings">Opslaan</button>
+            </div>
+        </div>
+    </div>
+
     <div class="help-overlay" id="helpOverlay">
         <div class="help-modal">
             <button class="close-help" id="helpClose">&times;</button>
@@ -815,9 +942,11 @@
                     <em>INSZ</em> + een <em>code</em> (Domein). De patiëntenlijst heet <strong>global</strong>.</li>
                 <li><strong>Aanwezigheidslijsten</strong> &mdash; elk bestand heeft alleen een
                     <em>INSZ</em>-kolom (de patiënten die deze meting kregen). De patiëntenlijst is het
-                    auditbestand <strong>Audit diabetes 40+</strong>. De code wordt automatisch afgeleid uit
+                    auditbestand <strong>Audit diabetes 40+</strong>. De code wordt afgeleid uit
                     de bestandsnaam (bv. HbA1c &rarr; A1C, Albumine &rarr; ALB), zodat de uitvoer identiek is
-                    aan het scenario "Meetwaarden".</li>
+                    aan het scenario "Meetwaarden". Heeft een bestand een andere naam? Dan kiest u de
+                    domeincode via het uitklapmenu naast het bestand, of legt u de naam vast via
+                    <strong>Instellingen</strong> (&#9881; rechtsboven).</li>
             </ul>
 
             <h4>Stap 1 &mdash; Bestanden uploaden</h4>
@@ -826,8 +955,9 @@
                 <strong>global</strong> de patiëntenlijst; alle andere bestanden zijn
                 <strong>query bestanden</strong> (bv. A1C, BMI, BP, ...) met meetresultaten. In het scenario
                 "Aanwezigheidslijsten" is <strong>Audit diabetes 40+</strong> de patiëntenlijst en zijn de
-                overige bestanden aanwezigheidslijsten (Albumine, BD, BMI, Buikomtrek, GFR, HbA1c, Influenza,
-                LDL, Roken, Voetonderzoek).
+                overige bestanden aanwezigheidslijsten (standaard Albumine, BD, BMI, Buikomtrek, GFR, HbA1c,
+                Influenza, LDL, Roken, Voetonderzoek). De koppeling bestandsnaam &rarr; domeincode past u aan
+                via <strong>Instellingen</strong>; wijzigingen gelden voor de huidige sessie.
             </p>
             <p>
                 Optioneel kunt u een eerder mapping bestand (.bin) uploaden. Zo behoudt u dezelfde
@@ -899,6 +1029,95 @@
     });
 
     // =========================================================================
+    // Settings modal — edit the Scenario-B filename → domain-code mappings.
+    // Edits live in a draft until "Opslaan"; they are session-only (reset on reload).
+    // =========================================================================
+    const settingsOverlay = document.getElementById("settingsOverlay");
+    const domainMapRowsEl = document.getElementById("domainMapRows");
+    const rosterPrefixInput = document.getElementById("rosterPrefixInput");
+    let settingsDraft = null; // { rows: [{stem, code}], } — rosterPrefix read from the input
+
+    function renderDomainMapRows() {
+        domainMapRowsEl.innerHTML = settingsDraft.rows.map((row, i) => `
+            <div class="settings-row">
+                <input type="text" data-i="${i}" data-k="stem" value="${esc(row.stem)}" placeholder="bv. albumine">
+                <input type="text" data-i="${i}" data-k="code" value="${esc(row.code)}" placeholder="bv. ALB">
+                <button type="button" class="remove-row" data-i="${i}" title="Rij verwijderen">&times;</button>
+            </div>`).join("");
+    }
+
+    // Copy the current input values back into the draft (so add/remove doesn't lose edits).
+    function syncDraftFromDom() {
+        settingsDraft.rows.forEach(r => { r.stem = ""; r.code = ""; });
+        domainMapRowsEl.querySelectorAll("input").forEach(inp => {
+            const i = Number(inp.dataset.i);
+            if (settingsDraft.rows[i]) settingsDraft.rows[i][inp.dataset.k] = inp.value;
+        });
+    }
+
+    function openSettings() {
+        settingsDraft = {
+            rows: Object.entries(scenarioBConfig.domainMap).map(([stem, code]) => ({ stem, code })),
+        };
+        rosterPrefixInput.value = scenarioBConfig.rosterPrefix;
+        renderDomainMapRows();
+        settingsOverlay.classList.add("active");
+    }
+
+    function closeSettings() { settingsOverlay.classList.remove("active"); }
+
+    document.getElementById("settingsBtn").addEventListener("click", openSettings);
+    document.getElementById("settingsClose").addEventListener("click", closeSettings);
+    settingsOverlay.addEventListener("click", (e) => {
+        if (e.target === e.currentTarget) closeSettings();
+    });
+
+    document.getElementById("addDomainRow").addEventListener("click", () => {
+        syncDraftFromDom();
+        settingsDraft.rows.push({ stem: "", code: "" });
+        renderDomainMapRows();
+    });
+
+    domainMapRowsEl.addEventListener("click", (e) => {
+        const btn = e.target.closest(".remove-row");
+        if (!btn) return;
+        syncDraftFromDom();
+        settingsDraft.rows.splice(Number(btn.dataset.i), 1);
+        renderDomainMapRows();
+    });
+
+    document.getElementById("resetSettings").addEventListener("click", () => {
+        scenarioBConfig = structuredClone(DEFAULT_SCENARIO_B_CONFIG);
+        openSettings(); // re-seed the draft from the restored defaults
+    });
+
+    document.getElementById("saveSettings").addEventListener("click", () => {
+        syncDraftFromDom();
+        const map = {};
+        for (const { stem, code } of settingsDraft.rows) {
+            const key = stem.trim().toLowerCase();
+            const val = code.trim();
+            if (key && val) map[key] = val; // skip empty/incomplete rows
+        }
+        scenarioBConfig.domainMap = map;
+        scenarioBConfig.rosterPrefix = rosterPrefixInput.value.trim().toLowerCase() || DEFAULT_SCENARIO_B_CONFIG.rosterPrefix;
+
+        // Re-match any still-unassigned presence-list files against the updated map.
+        for (const entry of uploadedFiles) {
+            if (entry.type === "query" && !entry.domainCode) {
+                const stem = entry.name.substring(0, entry.name.lastIndexOf('.')).toLowerCase();
+                if (scenarioBConfig.domainMap[stem]) applyDomainCode(entry, scenarioBConfig.domainMap[stem]);
+            }
+        }
+
+        closeSettings();
+        updateUploadHint();
+        renderFileList();
+        renderConfigPanels();
+        validateForm();
+    });
+
+    // =========================================================================
     // Configuration
     // =========================================================================
     const GLOBAL_FILE_NAME = "global";
@@ -906,12 +1125,22 @@
     // Scenario B (presence lists): the roster file and the measurement-file → domain-code map.
     // The domain code both fills the synthesized "Domein" column and names the output file
     // (pseudonymized_<CODE>.xlsx), so the output is identical in shape to scenario A.
-    const AUDIT_ROSTER_PREFIX = "audit diabetes 40"; // lowercased filename stem match
-    const DOMAIN_MAP = {
-        albumine: "ALB", bd: "BP", bmi: "BMI", buikomtrek: "WC", gfr: "GFR",
-        hba1c: "A1C", influenza: "FLU", ldl: "LDL", roken: "SMK", voetonderzoek: "FOOT",
+    // These are session-only defaults: the user can edit them via the "Instellingen" panel,
+    // but edits reset on page reload (no persistence).
+    const DEFAULT_SCENARIO_B_CONFIG = {
+        rosterPrefix: "audit diabetes 40", // lowercased filename stem prefix for the roster
+        domainMap: {                       // lowercased filename stem → domain code
+            albumine: "ALB", bd: "BP", bmi: "BMI", buikomtrek: "WC", gfr: "GFR",
+            hba1c: "A1C", influenza: "FLU", ldl: "LDL", roken: "SMK", voetonderzoek: "FOOT",
+        },
     };
-    const DOMAIN_FILE_NAMES = "Albumine, BD, BMI, Buikomtrek, GFR, HbA1c, Influenza, LDL, Roken, Voetonderzoek";
+    // Deep copy so edits (and "reset") never mutate the defaults.
+    let scenarioBConfig = structuredClone(DEFAULT_SCENARIO_B_CONFIG);
+
+    // Comma-separated list of the currently configured presence-list filenames (for hints).
+    function domainFileNamesDisplay() {
+        return Object.keys(scenarioBConfig.domainMap).join(", ") || "(geen ingesteld)";
+    }
 
     // =========================================================================
     // State
@@ -959,7 +1188,8 @@
     function updateUploadHint() {
         if (currentScenario === "B") {
             uploadHint.innerHTML = `Upload het auditbestand (<strong>Audit diabetes 40+</strong>) als patiëntenlijst ` +
-                `en de aanwezigheidslijsten met één INSZ-kolom: ${esc(DOMAIN_FILE_NAMES)}.`;
+                `en de aanwezigheidslijsten met één INSZ-kolom. Herkende namen: ${esc(domainFileNamesDisplay())}. ` +
+                `Andere namen kunt u per bestand een domein toewijzen of vast instellen via <strong>Instellingen</strong> (&#9881;).`;
         } else {
             uploadHint.innerHTML = `Upload het <strong>global</strong> bestand (patiëntenlijst) en de ` +
                 `querybestanden met meetwaarden (INSZ + code).`;
@@ -976,6 +1206,8 @@
         currentScenario = scenario;
         [...scenarioToggle.querySelectorAll("button")].forEach(b =>
             b.classList.toggle("active", b.dataset.scenario === scenario));
+        // The domain-code settings only apply to scenario B, so only show the button there.
+        document.getElementById("settingsBtn").style.display = scenario === "B" ? "flex" : "none";
         // Reset uploaded files so the two input formats never get mixed.
         uploadedFiles = [];
         updateUploadHint();
@@ -1250,11 +1482,22 @@
         });
     }
 
+    // (Re)apply a domain code to a scenario-B query file: fill the synthesized "Domein" column
+    // from the stored raw INSZ values and update the output stem. A null code leaves the file
+    // "unassigned" (the user must pick a domain via the dropdown before processing).
+    function applyDomainCode(entry, code) {
+        entry.domainCode = code || null;
+        entry.outputStem = code || null;
+        entry.parsedData = entry.rawInsz.map(insz => ({ INSZ: insz, Domein: entry.domainCode }));
+        entry.config.sampleRows = entry.parsedData.slice(0, 3);
+    }
+
     // Scenario B: roster = "Audit diabetes 40+" (header auto-detected); measurement files hold a
     // single INSZ column and are matched to a domain code by filename. The missing "Domein" column
-    // is synthesized so the pipeline yields the same output as scenario A.
+    // is synthesized so the pipeline yields the same output as scenario A. Filenames that don't
+    // match the configured domain map are still added, but left unassigned for the user to map.
     async function addFileScenarioB(file, stem) {
-        if (stem.startsWith(AUDIT_ROSTER_PREFIX)) {
+        if (stem.startsWith(scenarioBConfig.rosterPrefix)) {
             if (uploadedFiles.some(f => f.type === "global")) {
                 alert("Er is al een auditbestand (patiëntenlijst) geüpload. Verwijder het bestaande eerst.");
                 return;
@@ -1272,29 +1515,26 @@
             return;
         }
 
-        const code = DOMAIN_MAP[stem];
-        if (!code) {
-            alert(`Onbekend bestand: "${file.name}".\nVerwacht: het auditbestand (Audit diabetes 40+) of een aanwezigheidslijst: ${DOMAIN_FILE_NAMES}.`);
-            return;
-        }
+        // Exact (configurable) stem match; null means the user assigns the domain manually.
+        const code = scenarioBConfig.domainMap[stem] || null;
 
         const { data, sheetCount } = await readExcel(file);
         const hdrs = data.length > 0 ? Object.keys(data[0]) : [];
         const inszCol = hdrs.find(h => /insz/i.test(h)) || hdrs[0];
-        const parsedData = data.map(r => ({ INSZ: r[inszCol], Domein: code }));
+        const rawInsz = data.map(r => r[inszCol]);
         // Recover a header-less single-column file (the lone "header" is actually an INSZ value).
         if (inszCol && /^\d{6,}$/.test(String(inszCol).trim())) {
-            parsedData.unshift({ INSZ: inszCol, Domein: code });
+            rawInsz.unshift(inszCol);
         }
 
-        uploadedFiles.push({
+        const entry = {
             file, name: file.name, type: "query",
-            parsedData,
-            outputStem: code,
-            domainCode: code,
+            rawInsz,
             sheetWarning: sheetCount > 1 ? `Alleen het eerste blad wordt gebruikt (${sheetCount} bladen gevonden).` : null,
-            config: { headers: ["INSZ", "Domein"], sampleRows: parsedData.slice(0, 3), idColumn: "INSZ", columnRoles: {} },
-        });
+            config: { headers: ["INSZ", "Domein"], sampleRows: [], idColumn: "INSZ", columnRoles: {} },
+        };
+        applyDomainCode(entry, code); // fills parsedData/outputStem/domainCode from rawInsz
+        uploadedFiles.push(entry);
     }
 
     function removeFile(index) {
@@ -1304,22 +1544,64 @@
         validateForm();
     }
 
+    // Options for the per-file domain dropdown: the unique codes in the configured map,
+    // plus the file's current code if it somehow isn't in the map anymore.
+    function domainOptionsHtml(current) {
+        const codes = [...new Set(Object.values(scenarioBConfig.domainMap))];
+        if (current && !codes.includes(current)) codes.push(current);
+        codes.sort();
+        const opts = codes.map(c =>
+            `<option value="${esc(c)}"${c === current ? " selected" : ""}>${esc(c)}</option>`).join("");
+        return `<option value=""${current ? "" : " selected"}>— kies domein —</option>${opts}`;
+    }
+
     function renderFileList() {
         fileList.innerHTML = uploadedFiles.map((f, i) => {
-            const tagLabel = f.type === "global"
-                ? (currentScenario === "B" ? "patiëntenlijst" : "global")
-                : (f.domainCode ? `Domein: ${esc(f.domainCode)}` : "query");
+            // Scenario B measurement files get an inline domain-code dropdown instead of a static tag.
+            let control;
+            if (currentScenario === "B" && f.type === "query") {
+                const unassigned = !f.domainCode;
+                control = `<select class="domain-select${unassigned ? ' domain-select-missing' : ''}"
+                    onchange="assignDomainByIndex(${i}, this.value)" title="Domeincode voor dit bestand">
+                    ${domainOptionsHtml(f.domainCode)}</select>`;
+            } else {
+                const tagLabel = f.type === "global"
+                    ? (currentScenario === "B" ? "patiëntenlijst" : "global")
+                    : (f.domainCode ? `Domein: ${esc(f.domainCode)}` : "query");
+                control = `<span class="tag ${f.type === 'global' ? 'tag-global' : 'tag-query'}">${tagLabel}</span>`;
+            }
             return `
             <div class="file-item">
                 <span class="name">${esc(f.name)}</span>
                 <span>
-                    <span class="tag ${f.type === 'global' ? 'tag-global' : 'tag-query'}">${tagLabel}</span>
+                    ${control}
                     <button class="remove" onclick="removeFile(${i})">&times;</button>
                 </span>
             </div>
             ${f.sheetWarning ? `<div style="font-size:0.78rem;color:#d97706;padding:0 0.75rem 0.25rem;">${esc(f.sheetWarning)}</div>` : ''}
         `;
         }).join("");
+
+        // Scenario B: nudge the user to map any files whose name wasn't recognized.
+        if (currentScenario === "B") {
+            const unassigned = uploadedFiles.filter(f => f.type === "query" && !f.domainCode);
+            if (unassigned.length > 0) {
+                fileList.innerHTML += `<div class="domain-hint">
+                    Kies een domeincode voor: ${unassigned.map(f => esc(f.name)).join(", ")}.
+                    Onbekende bestandsnamen kunt u vast toevoegen via <strong>Instellingen</strong>.
+                </div>`;
+            }
+        }
+    }
+
+    // Called from the per-file domain dropdown (Scenario B).
+    function assignDomainByIndex(index, code) {
+        const entry = uploadedFiles[index];
+        if (!entry) return;
+        applyDomainCode(entry, code || null);
+        renderFileList();
+        renderConfigPanels();
+        validateForm();
     }
 
     // =========================================================================
@@ -1371,6 +1653,11 @@
                     const hasInclude = Object.values(globalFile.config.columnRoles).some(r => r === "include");
                     if (!hasInclude) configOk = false;
                 }
+            }
+            // Scenario B: every presence-list file must be mapped to a domain code.
+            if (configOk && currentScenario === "B") {
+                const unassigned = uploadedFiles.filter(f => f.type === "query" && !f.domainCode);
+                if (unassigned.length > 0) configOk = false;
             }
         }
 
