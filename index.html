@@ -944,8 +944,9 @@
                     <em>INSZ</em>-kolom (de patiënten die deze meting kregen). De patiëntenlijst is het
                     auditbestand <strong>Audit diabetes 40+</strong>. De code wordt afgeleid uit
                     de bestandsnaam (bv. HbA1c &rarr; A1C, Albumine &rarr; ALB), zodat de uitvoer identiek is
-                    aan het scenario "Meetwaarden". Heeft een bestand een andere naam? Dan kiest u de
-                    domeincode via het uitklapmenu naast het bestand, of legt u de naam vast via
+                    aan het scenario "Meetwaarden". Heeft een bestand een andere naam? Via het uitklapmenu
+                    naast het bestand kiest u of het de <strong>patiëntenlijst</strong> is of welke
+                    <strong>domeincode</strong> het heeft; terugkerende namen legt u vast via
                     <strong>Instellingen</strong> (&#9881; rechtsboven).</li>
             </ul>
 
@@ -1189,7 +1190,9 @@
         if (currentScenario === "B") {
             uploadHint.innerHTML = `Upload het auditbestand (<strong>Audit diabetes 40+</strong>) als patiëntenlijst ` +
                 `en de aanwezigheidslijsten met één INSZ-kolom. Herkende namen: ${esc(domainFileNamesDisplay())}. ` +
-                `Andere namen kunt u per bestand een domein toewijzen of vast instellen via <strong>Instellingen</strong> (&#9881;).`;
+                `Heeft een bestand een andere naam? Kies per bestand via het uitklapmenu of het de ` +
+                `<strong>patiëntenlijst</strong> is of welke <strong>domeincode</strong> het heeft ` +
+                `(of stel namen vast via <strong>Instellingen</strong> &#9881;).`;
         } else {
             uploadHint.innerHTML = `Upload het <strong>global</strong> bestand (patiëntenlijst) en de ` +
                 `querybestanden met meetwaarden (INSZ + code).`;
@@ -1492,32 +1495,21 @@
         entry.config.sampleRows = entry.parsedData.slice(0, 3);
     }
 
-    // Scenario B: roster = "Audit diabetes 40+" (header auto-detected); measurement files hold a
-    // single INSZ column and are matched to a domain code by filename. The missing "Domein" column
-    // is synthesized so the pipeline yields the same output as scenario A. Filenames that don't
-    // match the configured domain map are still added, but left unassigned for the user to map.
-    async function addFileScenarioB(file, stem) {
-        if (stem.startsWith(scenarioBConfig.rosterPrefix)) {
-            if (uploadedFiles.some(f => f.type === "global")) {
-                alert("Er is al een auditbestand (patiëntenlijst) geüpload. Verwijder het bestaande eerst.");
-                return;
-            }
-            const { data: parsedData, sheetCount } = await readExcel(file, { detectHeader: true });
-            const headers = parsedData.length > 0 ? Object.keys(parsedData[0]) : [];
-            const sampleRows = parsedData.slice(0, 3);
-            const defaults = detectDefaults(headers, "global");
-            uploadedFiles.push({
-                file, name: file.name, type: "global",
-                parsedData,
-                sheetWarning: sheetCount > 1 ? `Alleen het eerste blad wordt gebruikt (${sheetCount} bladen gevonden).` : null,
-                config: { headers, sampleRows, idColumn: defaults.idColumn, columnRoles: defaults.columnRoles },
-            });
-            return;
-        }
+    // Build a scenario-B patient-list ("global") entry: header auto-detected, all columns kept.
+    async function buildGlobalEntry(file) {
+        const { data: parsedData, sheetCount } = await readExcel(file, { detectHeader: true });
+        const headers = parsedData.length > 0 ? Object.keys(parsedData[0]) : [];
+        const defaults = detectDefaults(headers, "global");
+        return {
+            file, name: file.name, type: "global",
+            parsedData,
+            sheetWarning: sheetCount > 1 ? `Alleen het eerste blad wordt gebruikt (${sheetCount} bladen gevonden).` : null,
+            config: { headers, sampleRows: parsedData.slice(0, 3), idColumn: defaults.idColumn, columnRoles: defaults.columnRoles },
+        };
+    }
 
-        // Exact (configurable) stem match; null means the user assigns the domain manually.
-        const code = scenarioBConfig.domainMap[stem] || null;
-
+    // Build a scenario-B presence-list ("query") entry: single INSZ column + synthesized Domein.
+    async function buildQueryEntry(file, code) {
         const { data, sheetCount } = await readExcel(file);
         const hdrs = data.length > 0 ? Object.keys(data[0]) : [];
         const inszCol = hdrs.find(h => /insz/i.test(h)) || hdrs[0];
@@ -1526,7 +1518,6 @@
         if (inszCol && /^\d{6,}$/.test(String(inszCol).trim())) {
             rawInsz.unshift(inszCol);
         }
-
         const entry = {
             file, name: file.name, type: "query",
             rawInsz,
@@ -1534,7 +1525,25 @@
             config: { headers: ["INSZ", "Domein"], sampleRows: [], idColumn: "INSZ", columnRoles: {} },
         };
         applyDomainCode(entry, code); // fills parsedData/outputStem/domainCode from rawInsz
-        uploadedFiles.push(entry);
+        return entry;
+    }
+
+    // Scenario B: roster = "Audit diabetes 40+" (header auto-detected); measurement files hold a
+    // single INSZ column and are matched to a domain code by filename. Files that match neither the
+    // roster prefix nor the domain map are added unassigned; the user classifies them via the
+    // per-file dropdown (a domain code, or "Patiëntenlijst" to designate the patient list).
+    async function addFileScenarioB(file, stem) {
+        if (stem.startsWith(scenarioBConfig.rosterPrefix)) {
+            if (uploadedFiles.some(f => f.type === "global")) {
+                alert("Er is al een auditbestand (patiëntenlijst) geüpload. Verwijder het bestaande eerst.");
+                return;
+            }
+            uploadedFiles.push(await buildGlobalEntry(file));
+            return;
+        }
+        // Exact (configurable) stem match; null means the user assigns the domain manually.
+        const code = scenarioBConfig.domainMap[stem] || null;
+        uploadedFiles.push(await buildQueryEntry(file, code));
     }
 
     function removeFile(index) {
@@ -1544,29 +1553,35 @@
         validateForm();
     }
 
-    // Options for the per-file domain dropdown: the unique codes in the configured map,
-    // plus the file's current code if it somehow isn't in the map anymore.
-    function domainOptionsHtml(current) {
+    // Sentinel value for the "patient list" choice in the per-file dropdown.
+    const ROSTER_OPTION = "__ROSTER__";
+
+    // Options for the per-file dropdown (Scenario B): mark the file as the patient list, or pick a
+    // domain code. `current` is ROSTER_OPTION for the patient list, a domain code, or null.
+    function fileClassOptionsHtml(current) {
         const codes = [...new Set(Object.values(scenarioBConfig.domainMap))];
-        if (current && !codes.includes(current)) codes.push(current);
+        if (current && current !== ROSTER_OPTION && !codes.includes(current)) codes.push(current);
         codes.sort();
-        const opts = codes.map(c =>
+        const placeholder = `<option value=""${current ? "" : " selected"}>— kies —</option>`;
+        const roster = `<option value="${ROSTER_OPTION}"${current === ROSTER_OPTION ? " selected" : ""}>Patiëntenlijst (algemeen)</option>`;
+        const domainOpts = codes.map(c =>
             `<option value="${esc(c)}"${c === current ? " selected" : ""}>${esc(c)}</option>`).join("");
-        return `<option value=""${current ? "" : " selected"}>— kies domein —</option>${opts}`;
+        return placeholder + roster + domainOpts;
     }
 
     function renderFileList() {
         fileList.innerHTML = uploadedFiles.map((f, i) => {
-            // Scenario B measurement files get an inline domain-code dropdown instead of a static tag.
+            // Scenario B: every file gets a dropdown to choose its role (patient list or a domain).
             let control;
-            if (currentScenario === "B" && f.type === "query") {
-                const unassigned = !f.domainCode;
+            if (currentScenario === "B") {
+                const current = f.type === "global" ? ROSTER_OPTION : (f.domainCode || null);
+                const unassigned = f.type === "query" && !f.domainCode;
                 control = `<select class="domain-select${unassigned ? ' domain-select-missing' : ''}"
-                    onchange="assignDomainByIndex(${i}, this.value)" title="Domeincode voor dit bestand">
-                    ${domainOptionsHtml(f.domainCode)}</select>`;
+                    onchange="assignDomainByIndex(${i}, this.value)" title="Rol van dit bestand">
+                    ${fileClassOptionsHtml(current)}</select>`;
             } else {
                 const tagLabel = f.type === "global"
-                    ? (currentScenario === "B" ? "patiëntenlijst" : "global")
+                    ? "global"
                     : (f.domainCode ? `Domein: ${esc(f.domainCode)}` : "query");
                 control = `<span class="tag ${f.type === 'global' ? 'tag-global' : 'tag-query'}">${tagLabel}</span>`;
             }
@@ -1582,23 +1597,49 @@
         `;
         }).join("");
 
-        // Scenario B: nudge the user to map any files whose name wasn't recognized.
-        if (currentScenario === "B") {
+        // Scenario B: nudge the user to classify any files whose role wasn't auto-detected.
+        if (currentScenario === "B" && uploadedFiles.length > 0) {
+            const notes = [];
+            if (!uploadedFiles.some(f => f.type === "global")) {
+                notes.push(`Kies via het uitklapmenu welk bestand de <strong>patiëntenlijst</strong> is.`);
+            }
             const unassigned = uploadedFiles.filter(f => f.type === "query" && !f.domainCode);
             if (unassigned.length > 0) {
-                fileList.innerHTML += `<div class="domain-hint">
-                    Kies een domeincode voor: ${unassigned.map(f => esc(f.name)).join(", ")}.
-                    Onbekende bestandsnamen kunt u vast toevoegen via <strong>Instellingen</strong>.
-                </div>`;
+                notes.push(`Kies een domeincode voor: ${unassigned.map(f => esc(f.name)).join(", ")}. ` +
+                    `Terugkerende bestandsnamen kunt u vast koppelen via <strong>Instellingen</strong>.`);
+            }
+            if (notes.length > 0) {
+                fileList.innerHTML += `<div class="domain-hint">${notes.join("<br>")}</div>`;
             }
         }
     }
 
-    // Called from the per-file domain dropdown (Scenario B).
-    function assignDomainByIndex(index, code) {
+    // Called from the per-file dropdown (Scenario B). `value` is ROSTER_OPTION (patient list),
+    // a domain code, or "" (unassigned). Switching to/from the patient list re-reads the file,
+    // because the two roles parse it differently (full columns vs. a single INSZ column).
+    async function assignDomainByIndex(index, value) {
         const entry = uploadedFiles[index];
         if (!entry) return;
-        applyDomainCode(entry, code || null);
+        try {
+            if (value === ROSTER_OPTION) {
+                if (uploadedFiles.some((f, i) => f.type === "global" && i !== index)) {
+                    alert("Er is al een patiëntenlijst gekozen. Verwijder die eerst of kies een ander bestand.");
+                    renderFileList(); // revert the dropdown to its previous value
+                    return;
+                }
+                uploadedFiles[index] = await buildGlobalEntry(entry.file);
+            } else if (entry.type === "global") {
+                // Demote the patient list back to a presence list with the chosen (or no) code.
+                uploadedFiles[index] = await buildQueryEntry(entry.file, value || null);
+            } else {
+                applyDomainCode(entry, value || null);
+            }
+        } catch (err) {
+            console.error("Kon bestand niet herclassificeren:", err);
+            alert(`Kon "${entry.name}" niet opnieuw inlezen: ${err.message || err}`);
+            renderFileList();
+            return;
+        }
         renderFileList();
         renderConfigPanels();
         validateForm();
