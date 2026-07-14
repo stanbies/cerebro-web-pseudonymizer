@@ -69,6 +69,17 @@
             flex-shrink: 0;
         }
 
+        .file-counter {
+            margin-left: auto;
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: #64748b;
+            background: #f1f5f9;
+            border-radius: 99px;
+            padding: 0.15rem 0.65rem;
+        }
+        .file-counter.complete { background: #dcfce7; color: #166534; }
+
         /* Drop zone */
         .drop-zone {
             border: 2px dashed #cbd5e1;
@@ -770,7 +781,7 @@
 
         <!-- Step 1: Upload -->
         <div class="card">
-            <h2><span class="step-number">1</span> Excel bestanden uploaden</h2>
+            <h2><span class="step-number">1</span> Excel bestanden uploaden <span id="fileCounter" class="file-counter" style="display:none;"></span></h2>
             <p class="config-note" id="uploadHint" style="margin-top:0;margin-bottom:0.75rem;"></p>
             <div class="drop-zone" id="dropZone">
                 <p>Sleep uw Excel bestanden hierheen<br>of <span class="browse">klik om te bladeren</span></p>
@@ -1141,6 +1152,11 @@
     // Comma-separated list of the currently configured presence-list filenames (for hints).
     function domainFileNamesDisplay() {
         return Object.keys(scenarioBConfig.domainMap).join(", ") || "(geen ingesteld)";
+    }
+
+    // Scenario B expects one file per unique domain code plus the patient list (11 by default).
+    function expectedFileCountB() {
+        return new Set(Object.values(scenarioBConfig.domainMap)).size + 1;
     }
 
     // =========================================================================
@@ -1611,6 +1627,22 @@
             if (notes.length > 0) {
                 fileList.innerHTML += `<div class="domain-hint">${notes.join("<br>")}</div>`;
             }
+        }
+
+        updateFileCounter();
+    }
+
+    // Upload progress badge in the step-1 header (Scenario B: uploaded / expected, e.g. 7/11).
+    function updateFileCounter() {
+        const el = document.getElementById("fileCounter");
+        if (currentScenario === "B") {
+            const expected = expectedFileCountB();
+            const n = uploadedFiles.length;
+            el.textContent = `${n}/${expected} bestanden`;
+            el.classList.toggle("complete", n >= expected);
+            el.style.display = "";
+        } else {
+            el.style.display = "none";
         }
     }
 
