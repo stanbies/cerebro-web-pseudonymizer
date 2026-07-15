@@ -125,9 +125,18 @@
             background: #f1f5f9;
             border-radius: 6px;
             font-size: 0.85rem;
+            gap: 0.4rem;
+            flex-wrap: wrap; /* scenario B puts two dropdowns next to the filename */
         }
 
-        .file-item .name { font-weight: 500; }
+        .file-item .name { font-weight: 500; flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
+
+        .file-item > span:last-child {
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+            flex-wrap: wrap;
+        }
 
         .file-item .tag {
             font-size: 0.75rem;
@@ -602,6 +611,14 @@
             background: #fffbeb;
             color: #92400e;
         }
+        /* An inverted presence list ("in de lijst = NIET gemeten") flips a whole parameter,
+           so it gets its own marker — purple, since amber already means "unassigned". */
+        .semantics-inverted {
+            border-color: #7c3aed;
+            background: #f5f3ff;
+            color: #5b21b6;
+            font-weight: 600;
+        }
         .domain-hint {
             font-size: 0.8rem;
             color: #92400e;
@@ -611,6 +628,34 @@
             padding: 0.5rem 0.7rem;
             margin-top: 0.5rem;
         }
+        /* Bulk semantics action (Scenario B): set every presence list in one click. */
+        .bulk-semantics {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            flex-wrap: wrap;
+            font-size: 0.8rem;
+            color: #475569;
+            margin-top: 0.75rem;
+        }
+        .bulk-semantics button {
+            font-size: 0.78rem;
+            padding: 0.3rem 0.6rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            background: #fff;
+            color: #16213e;
+            cursor: pointer;
+        }
+        .bulk-semantics button:hover { border-color: #94a3b8; }
+        /* Same purple as .semantics-inverted, so the button and the marked rows read as one thing. */
+        .bulk-semantics .bulk-missing:hover,
+        .bulk-semantics .bulk-missing.active {
+            border-color: #7c3aed;
+            background: #f5f3ff;
+            color: #5b21b6;
+        }
+        .bulk-semantics .bulk-missing.active { font-weight: 600; }
 
         /* Settings modal rows. */
         .settings-input {
@@ -624,7 +669,7 @@
         }
         .settings-rows-head, .settings-row {
             display: grid;
-            grid-template-columns: 1fr 100px 32px;
+            grid-template-columns: 1fr 90px 150px 32px;
             gap: 0.5rem;
             align-items: center;
         }
@@ -635,12 +680,14 @@
             margin: 0.5rem 0 0.35rem;
         }
         .settings-row { margin-bottom: 0.4rem; }
-        .settings-row input {
+        .settings-row input, .settings-row select {
             padding: 0.35rem 0.5rem;
             border: 1px solid #cbd5e1;
             border-radius: 6px;
             font-size: 0.85rem;
             box-sizing: border-box;
+            background: #fff;
+            min-width: 0; /* let the grid track decide the width */
         }
         .settings-row .remove-row {
             background: none;
@@ -781,11 +828,23 @@
 
         <!-- Step 1: Upload -->
         <div class="card">
-            <h2><span class="step-number">1</span> Excel bestanden uploaden <span id="fileCounter" class="file-counter" style="display:none;"></span></h2>
+            <h2><span class="step-number">1</span> Bestanden uploaden <span id="fileCounter" class="file-counter" style="display:none;"></span></h2>
             <p class="config-note" id="uploadHint" style="margin-top:0;margin-bottom:0.75rem;"></p>
             <div class="drop-zone" id="dropZone">
-                <p>Sleep uw Excel bestanden hierheen<br>of <span class="browse">klik om te bladeren</span></p>
-                <input type="file" id="fileInput" multiple accept=".xlsx,.xls,.xlsm,.xlsb">
+                <p>Sleep uw Excel- of CSV-bestanden hierheen<br>of <span class="browse">klik om te bladeren</span></p>
+                <input type="file" id="fileInput" multiple accept=".xlsx,.xls,.xlsm,.xlsb,.csv">
+            </div>
+            <!-- Bulk action: flip every presence list at once (Scenario B only). -->
+            <div class="bulk-semantics" id="bulkSemantics" style="display:none;">
+                <span>Alle aanwezigheidslijsten:</span>
+                <button type="button" class="bulk-missing" id="bulkMissingBtn"
+                        title="Markeer elke lijst als: wie erin staat, is NIET gemeten">
+                    In de lijst = NIET gemeten
+                </button>
+                <button type="button" id="bulkInheritBtn"
+                        title="Laat elke lijst de betekenis uit Instellingen volgen">
+                    Volg instellingen
+                </button>
             </div>
             <div class="file-list" id="fileList"></div>
 
@@ -918,12 +977,18 @@
                 exact (hoofdletterongevoelig) vergeleken. Wijzigingen gelden voor deze sessie en worden
                 bij het herladen van de pagina teruggezet.
             </p>
+            <p>
+                Geef er ook bij aan <strong>wat een naam in die lijst betekent</strong>: staat de patiënt
+                erin omdat de meting <strong>wél</strong> gebeurde, of juist omdat ze <strong>ontbrak</strong>?
+                Queries worden niet overal hetzelfde geschreven &mdash; binnen één set kan dat dus verschillen.
+                Deze keuze gaat mee naar Cerebro; ze omdraaien keert de parameter om voor uw hele patiëntenlijst.
+            </p>
             <label class="config-label">Patiëntenlijst herkennen aan bestandsnaam die begint met</label>
             <input type="text" id="rosterPrefixInput" class="settings-input" placeholder="audit diabetes 40">
 
             <label class="config-label" style="margin-top:1rem;">Bestandsnaam &rarr; domeincode</label>
             <div class="settings-rows-head">
-                <span>Bestandsnaam</span><span>Code</span><span></span>
+                <span>Bestandsnaam</span><span>Code</span><span>In de lijst =</span><span></span>
             </div>
             <div id="domainMapRows"></div>
             <button type="button" class="settings-add" id="addDomainRow">+ rij toevoegen</button>
@@ -952,14 +1017,38 @@
                 <li><strong>Meetwaarden</strong> &mdash; elk querybestand heeft twee kolommen:
                     <em>INSZ</em> + een <em>code</em> (Domein). De patiëntenlijst heet <strong>global</strong>.</li>
                 <li><strong>Aanwezigheidslijsten</strong> &mdash; elk bestand heeft alleen een
-                    <em>INSZ</em>-kolom (de patiënten die deze meting kregen). De patiëntenlijst is het
-                    auditbestand <strong>Audit diabetes 40+</strong>. De code wordt afgeleid uit
+                    <em>INSZ</em>-kolom. De patiëntenlijst is het auditbestand
+                    <strong>Audit diabetes 40+</strong>. De code wordt afgeleid uit
                     de bestandsnaam (bv. HbA1c &rarr; A1C, Albumine &rarr; ALB), zodat de uitvoer identiek is
                     aan het scenario "Meetwaarden". Heeft een bestand een andere naam? Via het uitklapmenu
                     naast het bestand kiest u of het de <strong>patiëntenlijst</strong> is of welke
                     <strong>domeincode</strong> het heeft; terugkerende namen legt u vast via
                     <strong>Instellingen</strong> (&#9881; rechtsboven).</li>
             </ul>
+
+            <h4>Wat betekent een naam in een aanwezigheidslijst?</h4>
+            <p>
+                Dat hangt af van de query. Bij de ene query staan de patiënten in de lijst omdat de meting
+                <strong>wél</strong> gebeurde; bij de andere juist omdat ze <strong>ontbrak</strong>. Binnen
+                één set queries kan dat verschillen &mdash; uw HbA1c-lijst kan de gemeten patiënten bevatten
+                terwijl uw BD-lijst net de ontbrekende bevat.
+            </p>
+            <ul>
+                <li>Per bestandsnaam legt u de betekenis vast in <strong>Instellingen</strong>
+                    (kolom "In de lijst =").</li>
+                <li>Voor een eenmalige uitzondering gebruikt u het <strong>tweede uitklapmenu</strong>
+                    naast het bestand; dat overschrijft de instelling voor dat ene bestand.</li>
+                <li>Zijn <em>al</em> uw queries zo geschreven? Met de knop
+                    <strong>"In de lijst = NIET gemeten"</strong> boven de bestandenlijst zet u ze in
+                    één klik allemaal om. <strong>"Volg instellingen"</strong> maakt dat weer ongedaan.</li>
+                <li>De keuze reist mee naar Cerebro in een <em>Semantiek</em>-kolom. Een bestand zonder die
+                    kolom wordt daar gelezen als "wél gemeten".</li>
+            </ul>
+            <p>
+                Dit is de belangrijkste instelling op deze pagina: ze omdraaien keert een parameter om
+                voor uw hele patiëntenlijst. Lijsten die als "NIET gemeten" gelezen worden, staan daarom
+                paars gemarkeerd en worden onder de bestandenlijst opgesomd.
+            </p>
 
             <h4>Stap 1 &mdash; Bestanden uploaden</h4>
             <p>
@@ -970,6 +1059,12 @@
                 overige bestanden aanwezigheidslijsten (standaard Albumine, BD, BMI, Buikomtrek, GFR, HbA1c,
                 Influenza, LDL, Roken, Voetonderzoek). De koppeling bestandsnaam &rarr; domeincode past u aan
                 via <strong>Instellingen</strong>; wijzigingen gelden voor de huidige sessie.
+            </p>
+            <p>
+                Naast Excel (.xlsx, .xls, .xlsm, .xlsb) worden ook <strong>.csv</strong>-bestanden aanvaard.
+                Voor de aanwezigheidslijsten (één INSZ-kolom) is dat prima. De <strong>patiëntenlijst</strong>
+                houdt u het best in Excel: in een CSV is een datum als 03/04/1955 dubbelzinnig, waardoor
+                geboortedatums verkeerd gelezen kunnen worden.
             </p>
             <p>
                 Optioneel kunt u een eerder mapping bestand (.bin) uploaden. Zo behoudt u dezelfde
@@ -1047,29 +1142,36 @@
     const settingsOverlay = document.getElementById("settingsOverlay");
     const domainMapRowsEl = document.getElementById("domainMapRows");
     const rosterPrefixInput = document.getElementById("rosterPrefixInput");
-    let settingsDraft = null; // { rows: [{stem, code}], } — rosterPrefix read from the input
+    let settingsDraft = null; // { rows: [{stem, code, semantics}] } — rosterPrefix read from the input
 
     function renderDomainMapRows() {
         domainMapRowsEl.innerHTML = settingsDraft.rows.map((row, i) => `
             <div class="settings-row">
                 <input type="text" data-i="${i}" data-k="stem" value="${esc(row.stem)}" placeholder="bv. albumine">
                 <input type="text" data-i="${i}" data-k="code" value="${esc(row.code)}" placeholder="bv. ALB">
+                <select data-i="${i}" data-k="semantics" title="Betekenis van een naam in deze lijst">
+                    <option value="${SEMANTICS_PRESENT}"${row.semantics !== SEMANTICS_MISSING ? " selected" : ""}>${SEMANTICS_LABELS[SEMANTICS_PRESENT]}</option>
+                    <option value="${SEMANTICS_MISSING}"${row.semantics === SEMANTICS_MISSING ? " selected" : ""}>${SEMANTICS_LABELS[SEMANTICS_MISSING]}</option>
+                </select>
                 <button type="button" class="remove-row" data-i="${i}" title="Rij verwijderen">&times;</button>
             </div>`).join("");
     }
 
-    // Copy the current input values back into the draft (so add/remove doesn't lose edits).
+    // Copy the current field values back into the draft (so add/remove doesn't lose edits).
     function syncDraftFromDom() {
-        settingsDraft.rows.forEach(r => { r.stem = ""; r.code = ""; });
-        domainMapRowsEl.querySelectorAll("input").forEach(inp => {
-            const i = Number(inp.dataset.i);
-            if (settingsDraft.rows[i]) settingsDraft.rows[i][inp.dataset.k] = inp.value;
+        settingsDraft.rows.forEach(r => { r.stem = ""; r.code = ""; r.semantics = SEMANTICS_PRESENT; });
+        domainMapRowsEl.querySelectorAll("input, select").forEach(el => {
+            const i = Number(el.dataset.i);
+            if (settingsDraft.rows[i]) settingsDraft.rows[i][el.dataset.k] = el.value;
         });
     }
 
     function openSettings() {
         settingsDraft = {
-            rows: Object.entries(scenarioBConfig.domainMap).map(([stem, code]) => ({ stem, code })),
+            rows: Object.entries(scenarioBConfig.domainMap).map(([stem, v]) => {
+                const e = normalizeDomainEntry(v) || { code: "", semantics: SEMANTICS_PRESENT };
+                return { stem, code: e.code, semantics: e.semantics };
+            }),
         };
         rosterPrefixInput.value = scenarioBConfig.rosterPrefix;
         renderDomainMapRows();
@@ -1086,7 +1188,7 @@
 
     document.getElementById("addDomainRow").addEventListener("click", () => {
         syncDraftFromDom();
-        settingsDraft.rows.push({ stem: "", code: "" });
+        settingsDraft.rows.push({ stem: "", code: "", semantics: SEMANTICS_PRESENT });
         renderDomainMapRows();
     });
 
@@ -1098,29 +1200,56 @@
         renderDomainMapRows();
     });
 
+    // Re-derive every presence list against the current map: an unassigned file may now match
+    // a name, and an assigned file's inherited semantics may have changed. Files with an
+    // explicit per-file override keep it (applyDomainCode honours semanticsOverride).
+    function refreshScenarioBEntries() {
+        for (const entry of uploadedFiles) {
+            if (entry.type !== "query") continue;
+            if (entry.domainCode) {
+                applyDomainCode(entry, entry.domainCode);
+            } else {
+                const e = domainEntryFor(stemOf(entry.name));
+                if (e) applyDomainCode(entry, e.code);
+            }
+        }
+    }
+
     document.getElementById("resetSettings").addEventListener("click", () => {
         scenarioBConfig = structuredClone(DEFAULT_SCENARIO_B_CONFIG);
-        openSettings(); // re-seed the draft from the restored defaults
+        refreshScenarioBEntries(); // already-uploaded files must follow the restored defaults
+        openSettings();            // re-seed the draft from the restored defaults
+        updateUploadHint();
+        renderFileList();
+        renderConfigPanels();
+        validateForm();
     });
 
     document.getElementById("saveSettings").addEventListener("click", () => {
         syncDraftFromDom();
         const map = {};
-        for (const { stem, code } of settingsDraft.rows) {
+        const seen = new Map(); // code → semantics, to spot conflicting rows
+        const conflicts = [];
+        for (const { stem, code, semantics } of settingsDraft.rows) {
             const key = stem.trim().toLowerCase();
             const val = code.trim();
-            if (key && val) map[key] = val; // skip empty/incomplete rows
+            if (!key || !val) continue; // skip empty/incomplete rows
+            const sem = semanticsOrNull(semantics) || SEMANTICS_PRESENT;
+            if (seen.has(val) && seen.get(val) !== sem) conflicts.push(val);
+            seen.set(val, sem);
+            map[key] = { code: val, semantics: sem };
+        }
+        // Every code yields exactly one output file (pseudonymized_<CODE>.xlsx), so two names
+        // sharing a code with opposite meanings means one of them silently wins.
+        if (conflicts.length > 0) {
+            alert(`Let op: code(s) ${[...new Set(conflicts)].join(", ")} komen meerdere keren voor ` +
+                `met een verschillende betekenis. Elke code levert één uitvoerbestand op, ` +
+                `dus dat kan tot verkeerde resultaten leiden.`);
         }
         scenarioBConfig.domainMap = map;
         scenarioBConfig.rosterPrefix = rosterPrefixInput.value.trim().toLowerCase() || DEFAULT_SCENARIO_B_CONFIG.rosterPrefix;
 
-        // Re-match any still-unassigned presence-list files against the updated map.
-        for (const entry of uploadedFiles) {
-            if (entry.type === "query" && !entry.domainCode) {
-                const stem = entry.name.substring(0, entry.name.lastIndexOf('.')).toLowerCase();
-                if (scenarioBConfig.domainMap[stem]) applyDomainCode(entry, scenarioBConfig.domainMap[stem]);
-            }
-        }
+        refreshScenarioBEntries();
 
         closeSettings();
         updateUploadHint();
@@ -1134,16 +1263,36 @@
     // =========================================================================
     const GLOBAL_FILE_NAME = "global";
 
-    // Scenario B (presence lists): the roster file and the measurement-file → domain-code map.
+    // What does a name appearing in a presence list mean? EMD queries are not written
+    // consistently: one practice's HbA1c query lists who WAS measured while its BD query
+    // lists who was MISSING. The choice travels to Cerebro in a "Semantiek" column next to
+    // "Domein"; a file without that column is read there as AANWEZIG, so older exports keep
+    // working. Getting this wrong inverts a whole parameter for the whole patient list.
+    const SEMANTICS_PRESENT = "AANWEZIG";   // in de lijst = wél gemeten
+    const SEMANTICS_MISSING = "ONTBREEKT";  // in de lijst = NIET gemeten
+    const SEMANTICS_LABELS = {
+        [SEMANTICS_PRESENT]: "Wél gemeten",
+        [SEMANTICS_MISSING]: "NIET gemeten",
+    };
+
+    // Scenario B (presence lists): the roster file and the measurement-file → domain map.
     // The domain code both fills the synthesized "Domein" column and names the output file
     // (pseudonymized_<CODE>.xlsx), so the output is identical in shape to scenario A.
     // These are session-only defaults: the user can edit them via the "Instellingen" panel,
     // but edits reset on page reload (no persistence).
     const DEFAULT_SCENARIO_B_CONFIG = {
         rosterPrefix: "audit diabetes 40", // lowercased filename stem prefix for the roster
-        domainMap: {                       // lowercased filename stem → domain code
-            albumine: "ALB", bd: "BP", bmi: "BMI", buikomtrek: "WC", gfr: "GFR",
-            hba1c: "A1C", influenza: "FLU", ldl: "LDL", roken: "SMK", voetonderzoek: "FOOT",
+        domainMap: {                       // lowercased filename stem → { code, semantics }
+            albumine:      { code: "ALB",  semantics: SEMANTICS_PRESENT },
+            bd:            { code: "BP",   semantics: SEMANTICS_PRESENT },
+            bmi:           { code: "BMI",  semantics: SEMANTICS_PRESENT },
+            buikomtrek:    { code: "WC",   semantics: SEMANTICS_PRESENT },
+            gfr:           { code: "GFR",  semantics: SEMANTICS_PRESENT },
+            hba1c:         { code: "A1C",  semantics: SEMANTICS_PRESENT },
+            influenza:     { code: "FLU",  semantics: SEMANTICS_PRESENT },
+            ldl:           { code: "LDL",  semantics: SEMANTICS_PRESENT },
+            roken:         { code: "SMK",  semantics: SEMANTICS_PRESENT },
+            voetonderzoek: { code: "FOOT", semantics: SEMANTICS_PRESENT },
         },
     };
     // Deep copy so edits (and "reset") never mutate the defaults.
@@ -1154,16 +1303,75 @@
         return Object.keys(scenarioBConfig.domainMap).join(", ") || "(geen ingesteld)";
     }
 
+    // Lowercased filename stem; tolerates a name with no extension.
+    function stemOf(name) {
+        const i = name.lastIndexOf(".");
+        return (i > 0 ? name.substring(0, i) : name).toLowerCase();
+    }
+
+    // A valid semantics value (case/space tolerant), or null for anything else.
+    function semanticsOrNull(value) {
+        const v = String(value ?? "").trim().toUpperCase();
+        return v === SEMANTICS_MISSING ? SEMANTICS_MISSING
+             : v === SEMANTICS_PRESENT ? SEMANTICS_PRESENT
+             : null;
+    }
+
+    // Accept both the plain-string form ("ALB") and the { code, semantics } form, so a
+    // hand-edited config or an older default still loads. Returns a fresh entry or null.
+    function normalizeDomainEntry(value) {
+        if (typeof value === "string") {
+            return value.trim() ? { code: value.trim(), semantics: SEMANTICS_PRESENT } : null;
+        }
+        if (value && typeof value === "object" && value.code) {
+            return {
+                code: String(value.code).trim(),
+                semantics: semanticsOrNull(value.semantics) || SEMANTICS_PRESENT,
+            };
+        }
+        return null;
+    }
+
+    function domainEntryFor(stem) {
+        return normalizeDomainEntry(scenarioBConfig.domainMap[stem]);
+    }
+
+    // The unique domain codes currently configured.
+    function domainCodes() {
+        return [...new Set(
+            Object.values(scenarioBConfig.domainMap)
+                .map(normalizeDomainEntry).filter(Boolean).map(e => e.code)
+        )];
+    }
+
+    // Semantics for a presence list the user has NOT pinned a value on:
+    //   1. the Instellingen row for this file's own name (when it agrees on the code), else
+    //   2. the first row carrying the same domain code, else
+    //   3. AANWEZIG.
+    function inheritedSemantics(stem, code) {
+        const own = domainEntryFor(stem);
+        if (own && (!code || own.code === code)) return own.semantics;
+        if (code) {
+            for (const v of Object.values(scenarioBConfig.domainMap)) {
+                const e = normalizeDomainEntry(v);
+                if (e && e.code === code) return e.semantics;
+            }
+        }
+        return SEMANTICS_PRESENT;
+    }
+
     // Scenario B expects one file per unique domain code plus the patient list (11 by default).
     function expectedFileCountB() {
-        return new Set(Object.values(scenarioBConfig.domainMap)).size + 1;
+        return domainCodes().length + 1;
     }
 
     // =========================================================================
     // State
     // =========================================================================
     let currentScenario = "A"; // "A" = INSZ + code, "B" = presence lists (INSZ only)
-    let uploadedFiles = []; // { file: File, name: string, type: 'global'|'query', outputStem?: string, domainCode?: string }
+    // { file: File, name: string, type: 'global'|'query', outputStem?: string, domainCode?: string,
+    //   semantics?: 'AANWEZIG'|'ONTBREEKT', semanticsOverride?: same|null (null = volg Instellingen) }
+    let uploadedFiles = [];
     let outputFiles = [];   // { name: string, blob: Blob, category: 'send'|'keep' }
     let previousMappingRecords = null; // decrypted array from previous mapping
 
@@ -1460,19 +1668,39 @@
         validateForm();
     }
 
+    const ACCEPTED_EXTS = [".xlsx", ".xls", ".xlsm", ".xlsb", ".csv"];
+
+    // Anything we can't add is reported: a file that silently vanishes from the drop zone reads
+    // as "accepted" and the user only finds out when a domain is missing from the audit.
     async function addFiles(files) {
+        const rejected = [], duplicates = [];
         for (const file of files) {
-            const ext = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
-            if (![".xlsx", ".xls", ".xlsm", ".xlsb"].includes(ext)) continue;
-            if (uploadedFiles.some(f => f.name.toLowerCase() === file.name.toLowerCase())) continue;
-
-            const stem = file.name.substring(0, file.name.lastIndexOf('.')).toLowerCase();
-
-            if (currentScenario === "B") {
-                await addFileScenarioB(file, stem);
-            } else {
-                await addFileScenarioA(file, stem);
+            const dot = file.name.lastIndexOf('.');
+            const ext = dot > 0 ? file.name.substring(dot).toLowerCase() : "";
+            if (!ACCEPTED_EXTS.includes(ext)) {
+                rejected.push(`${file.name} — geen ${ACCEPTED_EXTS.join("/")} bestand`);
+                continue;
             }
+            if (uploadedFiles.some(f => f.name.toLowerCase() === file.name.toLowerCase())) {
+                duplicates.push(file.name);
+                continue;
+            }
+            try {
+                if (currentScenario === "B") {
+                    await addFileScenarioB(file, stemOf(file.name));
+                } else {
+                    await addFileScenarioA(file, stemOf(file.name));
+                }
+            } catch (err) {
+                console.error("Kon bestand niet inlezen:", file.name, err);
+                rejected.push(`${file.name} — kon niet gelezen worden (${err.message || err})`);
+            }
+        }
+        if (rejected.length > 0 || duplicates.length > 0) {
+            const parts = [];
+            if (rejected.length > 0) parts.push(`Niet toegevoegd:\n- ${rejected.join("\n- ")}`);
+            if (duplicates.length > 0) parts.push(`Al geüpload, overgeslagen:\n- ${duplicates.join("\n- ")}`);
+            alert(parts.join("\n\n"));
         }
         renderFileList();
         renderConfigPanels();
@@ -1505,13 +1733,20 @@
         uploadedFiles.push(await buildColumnEntry(file, type));
     }
 
-    // (Re)apply a domain code to a scenario-B query file: fill the synthesized "Domein" column
-    // from the stored raw INSZ values and update the output stem. A null code leaves the file
-    // "unassigned" (the user must pick a domain via the dropdown before processing).
+    // (Re)apply a domain code to a scenario-B query file: fill the synthesized "Domein" and
+    // "Semantiek" columns from the stored raw INSZ values and update the output stem. A null
+    // code leaves the file "unassigned" (the user must pick a domain via the dropdown before
+    // processing). Semantiek follows the per-file override when the user pinned one, otherwise
+    // the Instellingen map — so this is safe to re-run after any config change.
     function applyDomainCode(entry, code) {
         entry.domainCode = code || null;
         entry.outputStem = code || null;
-        entry.parsedData = entry.rawInsz.map(insz => ({ INSZ: insz, Domein: entry.domainCode }));
+        entry.semantics = entry.semanticsOverride
+            || inheritedSemantics(stemOf(entry.name), entry.domainCode);
+        entry.parsedData = entry.rawInsz.map(insz => ({
+            INSZ: insz, Domein: entry.domainCode, Semantiek: entry.semantics,
+        }));
+        entry.config.headers = ["INSZ", "Domein", "Semantiek"];
         entry.config.sampleRows = entry.parsedData.slice(0, 3);
     }
 
@@ -1537,10 +1772,11 @@
         const entry = {
             file, name: file.name, type: "query",
             rawInsz,
+            semanticsOverride: null, // null = volg Instellingen
             sheetWarning: sheetCount > 1 ? `Alleen het eerste blad wordt gebruikt (${sheetCount} bladen gevonden).` : null,
-            config: { headers: ["INSZ", "Domein"], sampleRows: [], idColumn: "INSZ", columnRoles: {} },
+            config: { headers: [], sampleRows: [], idColumn: "INSZ", columnRoles: {} },
         };
-        applyDomainCode(entry, code); // fills parsedData/outputStem/domainCode from rawInsz
+        applyDomainCode(entry, code); // fills headers/parsedData/outputStem/domainCode/semantics
         return entry;
     }
 
@@ -1558,8 +1794,8 @@
             return;
         }
         // Exact (configurable) stem match; null means the user assigns the domain manually.
-        const code = scenarioBConfig.domainMap[stem] || null;
-        uploadedFiles.push(await buildQueryEntry(file, code));
+        const entry = domainEntryFor(stem);
+        uploadedFiles.push(await buildQueryEntry(file, entry ? entry.code : null));
     }
 
     function removeFile(index) {
@@ -1575,7 +1811,7 @@
     // Options for the per-file dropdown (Scenario B): mark the file as the patient list, or pick a
     // domain code. `current` is ROSTER_OPTION for the patient list, a domain code, or null.
     function fileClassOptionsHtml(current) {
-        const codes = [...new Set(Object.values(scenarioBConfig.domainMap))];
+        const codes = domainCodes();
         if (current && current !== ROSTER_OPTION && !codes.includes(current)) codes.push(current);
         codes.sort();
         const placeholder = `<option value=""${current ? "" : " selected"}>— kies —</option>`;
@@ -1585,9 +1821,21 @@
         return placeholder + roster + domainOpts;
     }
 
+    // Options for the per-file semantics dropdown (Scenario B). The first option clears the
+    // override so the file follows Instellingen again.
+    function semanticsOptionsHtml(entry) {
+        const inherited = inheritedSemantics(stemOf(entry.name), entry.domainCode);
+        const cur = entry.semanticsOverride; // null = inherit
+        return `<option value=""${cur ? "" : " selected"}>Volgens instellingen (${esc(SEMANTICS_LABELS[inherited])})</option>` +
+            [SEMANTICS_PRESENT, SEMANTICS_MISSING].map(s =>
+                `<option value="${s}"${cur === s ? " selected" : ""}>In de lijst = ${esc(SEMANTICS_LABELS[s].toLowerCase())}</option>`
+            ).join("");
+    }
+
     function renderFileList() {
         fileList.innerHTML = uploadedFiles.map((f, i) => {
-            // Scenario B: every file gets a dropdown to choose its role (patient list or a domain).
+            // Scenario B: every file gets a dropdown to choose its role (patient list or a domain),
+            // and a presence list gets a second one for what being listed in it means.
             let control;
             if (currentScenario === "B") {
                 const current = f.type === "global" ? ROSTER_OPTION : (f.domainCode || null);
@@ -1595,6 +1843,12 @@
                 control = `<select class="domain-select${unassigned ? ' domain-select-missing' : ''}"
                     onchange="assignDomainByIndex(${i}, this.value)" title="Rol van dit bestand">
                     ${fileClassOptionsHtml(current)}</select>`;
+                if (f.type === "query") {
+                    control += `<select class="domain-select semantics-select${f.semantics === SEMANTICS_MISSING ? ' semantics-inverted' : ''}"
+                        onchange="assignSemanticsByIndex(${i}, this.value)"
+                        title="Betekent een naam in dit bestand dat de meting wél of juist niet gebeurde?">
+                        ${semanticsOptionsHtml(f)}</select>`;
+                }
             } else {
                 const tagLabel = f.type === "global"
                     ? "global"
@@ -1624,12 +1878,19 @@
                 notes.push(`Kies een domeincode voor: ${unassigned.map(f => esc(f.name)).join(", ")}. ` +
                     `Terugkerende bestandsnamen kunt u vast koppelen via <strong>Instellingen</strong>.`);
             }
+            // An inverted list is the most consequential setting on this page, so state it plainly.
+            const inverted = uploadedFiles.filter(f => f.type === "query" && f.semantics === SEMANTICS_MISSING);
+            if (inverted.length > 0) {
+                notes.push(`<strong>${inverted.length} lijst(en)</strong> worden gelezen als ` +
+                    `"in de lijst = NIET gemeten": ${inverted.map(f => esc(f.name)).join(", ")}.`);
+            }
             if (notes.length > 0) {
                 fileList.innerHTML += `<div class="domain-hint">${notes.join("<br>")}</div>`;
             }
         }
 
         updateFileCounter();
+        updateBulkSemantics();
     }
 
     // Upload progress badge in the step-1 header (Scenario B: uploaded / expected, e.g. 7/11).
@@ -1694,6 +1955,48 @@
         renderConfigPanels();
         validateForm();
     }
+
+    // Called from the per-file semantics dropdown (Scenario B). "" clears the override so the
+    // file follows Instellingen again; any other value pins it on this file only.
+    function assignSemanticsByIndex(index, value) {
+        const entry = uploadedFiles[index];
+        if (!entry || entry.type !== "query") return;
+        entry.semanticsOverride = semanticsOrNull(value); // null for ""
+        applyDomainCode(entry, entry.domainCode);         // re-derive semantics + parsedData
+        renderFileList();
+        renderConfigPanels();
+        validateForm();
+    }
+
+    // Bulk version of the above: pin (or clear) the semantics on every presence list at once.
+    // A practice whose EMD writes all its queries the same way would otherwise re-pick ten
+    // dropdowns on every audit. "" clears the overrides so they follow Instellingen again.
+    function setAllSemantics(value) {
+        const queries = uploadedFiles.filter(f => f.type === "query");
+        if (queries.length === 0) return;
+        for (const entry of queries) {
+            entry.semanticsOverride = semanticsOrNull(value);
+            applyDomainCode(entry, entry.domainCode);
+        }
+        renderFileList();
+        renderConfigPanels();
+        validateForm();
+    }
+
+    // Show the bulk bar only where it applies, and light the button up when every list is
+    // already inverted — so the control also reports the current state.
+    function updateBulkSemantics() {
+        const queries = uploadedFiles.filter(f => f.type === "query");
+        const show = currentScenario === "B" && queries.length > 0;
+        document.getElementById("bulkSemantics").style.display = show ? "flex" : "none";
+        document.getElementById("bulkMissingBtn").classList.toggle(
+            "active", show && queries.every(f => f.semantics === SEMANTICS_MISSING));
+    }
+
+    document.getElementById("bulkMissingBtn").addEventListener(
+        "click", () => setAllSemantics(SEMANTICS_MISSING));
+    document.getElementById("bulkInheritBtn").addEventListener(
+        "click", () => setAllSemantics(""));
 
     // =========================================================================
     // Password validation
@@ -1844,12 +2147,32 @@
         return 0; // fallback: assume header on the first row
     }
 
+    // Belgian/Dutch Excel writes CSV with ";" — guess from the first non-empty line, ignoring
+    // delimiters inside quoted fields so `"Doe, John";123` doesn't select ",".
+    function guessDelimiter(text) {
+        const line = (text.split(/\r?\n/).find(l => l.trim() !== "") || "").replace(/"[^"]*"/g, "");
+        const best = [";", ",", "\t", "|"]
+            .map(d => [d, line.split(d).length - 1])
+            .sort((a, b) => b[1] - a[1])[0];
+        return best[1] > 0 ? best[0] : ";";
+    }
+
     function readExcel(file, opts = {}) {
+        const isCsv = /\.csv$/i.test(file.name);
         return new Promise((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = (e) => {
                 try {
-                    const wb = XLSX.read(e.target.result, { type: "array", cellDates: true });
+                    let wb;
+                    if (isCsv) {
+                        // raw:true keeps every cell as text. The default coerces an INSZ like
+                        // "0190010112345" to the number 190010112345, losing the leading zero,
+                        // and the mapping file stores origineel_id verbatim.
+                        const text = String(e.target.result).replace(/^\uFEFF/, "");
+                        wb = XLSX.read(text, { type: "string", raw: true, FS: guessDelimiter(text) });
+                    } else {
+                        wb = XLSX.read(e.target.result, { type: "array", cellDates: true });
+                    }
                     const sheet = wb.Sheets[wb.SheetNames[0]];
                     const jsonOpts = { defval: "" };
                     if (opts.detectHeader) jsonOpts.range = findHeaderRow(sheet);
@@ -1873,7 +2196,7 @@
                 }
             };
             reader.onerror = reject;
-            reader.readAsArrayBuffer(file);
+            if (isCsv) reader.readAsText(file, "UTF-8"); else reader.readAsArrayBuffer(file);
         });
     }
 
@@ -2010,8 +2333,13 @@
                 log(`  Verwerken: ${entry.name}...`);
                 const qc = entry.config;
                 const queryData = entry.parsedData;
+                const isPresenceList = currentScenario === "B";
 
-                if (queryData.length === 0) {
+                // In scenario B an empty list is meaningful, not a non-event: under
+                // "NIET gemeten" it says nobody is missing, i.e. everyone was measured.
+                // Skipping the file would make Cerebro assume the opposite, so only
+                // scenario A may drop it.
+                if (queryData.length === 0 && !isPresenceList) {
                     log(`  WAARSCHUWING: ${entry.name} is leeg, overslaan.`, "warn");
                     continue;
                 }
@@ -2037,14 +2365,26 @@
                     log(`  WAARSCHUWING: ${skipped} rijen niet gevonden in globaal bestand.`, "warn");
                 }
 
-                if (pseudoRows.length > 0) {
+                // A presence list with no rows still has to reach Cerebro, and its Semantiek
+                // lives in the data rows — so carry it on a single id-less row.
+                const rows = pseudoRows.length > 0 ? pseudoRows
+                    : (isPresenceList
+                        ? [{ Pseudoniem_ID: "", Domein: entry.domainCode, Semantiek: entry.semantics }]
+                        : []);
+
+                if (rows.length > 0) {
                     const stem = entry.outputStem || entry.name.substring(0, entry.name.lastIndexOf('.'));
                     outputFiles.push({
                         name: `pseudonymized_${stem}.xlsx`,
-                        blob: makeExcelBlob(pseudoRows),
+                        blob: makeExcelBlob(rows),
                         category: "send",
                     });
-                    log(`  ${pseudoRows.length} rijen verwerkt.`, "success");
+                    if (pseudoRows.length > 0) {
+                        log(`  ${pseudoRows.length} rijen verwerkt` +
+                            (entry.semantics === SEMANTICS_MISSING ? ` (in de lijst = NIET gemeten).` : `.`), "success");
+                    } else {
+                        log(`  Lege lijst — bestand toch aangemaakt (${SEMANTICS_LABELS[entry.semantics].toLowerCase()}).`, "warn");
+                    }
                 }
             }
 
